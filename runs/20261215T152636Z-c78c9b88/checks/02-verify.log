@@ -1,0 +1,88 @@
+RUN_ID=20261215T154100Z-c897400c
+baseline: PASS; 1 tests; log: runs\20261215T154100Z-c897400c\checks\01-baseline.log
+RUN_ID=20261215T154106Z-bfc7cf89
+baseline: PASS; 1 tests; log: runs\20261215T154106Z-bfc7cf89\checks\01-baseline.log
+BLOCKED: C:\Users\KK6196\AppData\Local\Temp\tmpl87pbo01\runs\20261215T154106Z-bfc7cf89\REPORT.md
+RUN_ID=20261215T154117Z-7a50ab2d
+baseline: PASS; 1 tests; log: runs\20261215T154117Z-7a50ab2d\checks\01-baseline.log
+RUN_ID=20261215T154123Z-dc6a052d
+baseline: PASS; 1 tests; log: runs\20261215T154123Z-dc6a052d\checks\01-baseline.log
+final: FAIL; 2 tests; log: runs\20261215T154123Z-dc6a052d\checks\02-final.log
+RUN_ID=20261215T154131Z-7cab5efa
+baseline: PASS; 1 tests; log: runs\20261215T154131Z-7cab5efa\checks\01-baseline.log
+RUN_ID=20261215T154137Z-8abf2881
+baseline: PASS; 1 tests; log: runs\20261215T154137Z-8abf2881\checks\01-baseline.log
+final: PASS; 2 tests; log: runs\20261215T154137Z-8abf2881\checks\02-final.log
+RUN_ID=20261215T154145Z-155c9b6e
+baseline: PASS; 1 tests; log: runs\20261215T154145Z-155c9b6e\checks\01-baseline.log
+final: PASS; 1 tests; log: runs\20261215T154145Z-155c9b6e\checks\02-final.log
+RUN_ID=20261215T154153Z-2e676ab1
+baseline: PASS; 1 tests; log: runs\20261215T154153Z-2e676ab1\checks\01-baseline.log
+BLOCKED: C:\Users\KK6196\AppData\Local\Temp\tmpocqw94is\runs\20261215T154153Z-2e676ab1\REPORT.md
+RUN_ID=20261215T154200Z-5cc91a27
+baseline: PASS; 1 tests; log: runs\20261215T154200Z-5cc91a27\checks\01-baseline.log
+final: PASS; 2 tests; log: runs\20261215T154200Z-5cc91a27\checks\02-final.log
+PASSED: C:\Users\KK6196\AppData\Local\Temp\tmpsfgpe5ka\runs\20261215T154200Z-5cc91a27\REPORT.md
+RUN_ID=20261215T154209Z-9cc63b8e
+baseline: PASS; 1 tests; log: runs\20261215T154209Z-9cc63b8e\checks\01-baseline.log
+final: PASS; 1 tests; log: runs\20261215T154209Z-9cc63b8e\checks\02-final.log
+RUN_ID=20261215T154219Z-9d4391d1
+baseline: PASS; 1 tests; log: runs\20261215T154219Z-9d4391d1\checks\01-baseline.log
+final: PASS; 2 tests; log: runs\20261215T154219Z-9d4391d1\checks\02-final.log
+RUN_ID=20261215T154228Z-1ae32ecd
+baseline: FAIL; 0 tests; log: runs\20261215T154228Z-1ae32ecd\checks\01-baseline.log
+test_cli_register_resolve_and_reuse_exact_url_after_new_release (tests.test_documents.DocumentTests) ... ok
+test_duplicate_versions_are_scoped_to_product_type_and_language (tests.test_documents.DocumentTests) ... ok
+test_english_fallback_is_explicit_and_never_uses_another_language (tests.test_documents.DocumentTests) ... ok
+test_escaped_identifiers_and_invalid_keys_urls_and_ports (tests.test_documents.DocumentTests) ... ok
+test_failed_registry_replacement_keeps_previous_release (tests.test_documents.DocumentTests) ... ok
+test_http_not_found_invalid_url_and_corrupt_storage_are_errors (tests.test_documents.DocumentTests) ... 127.0.0.1 - - [15/Dec/2026 21:10:48] "GET /documents/SYN-PS24/manual/de HTTP/1.1" 404 -
+127.0.0.1 - - [15/Dec/2026 21:10:48] "GET /outside HTTP/1.1" 400 -
+127.0.0.1 - - [15/Dec/2026 21:10:48] "GET /documents/SYN-PS24/manual/de HTTP/1.1" 500 -
+ok
+test_http_stable_url_serves_new_releases_and_explicit_fallback (tests.test_documents.DocumentTests) ... 127.0.0.1 - - [15/Dec/2026 21:10:48] "GET /documents/SYN-PS24/manual/de HTTP/1.1" 200 -
+127.0.0.1 - - [15/Dec/2026 21:10:48] "GET /documents/SYN-PS24/manual/de HTTP/1.1" 200 -
+127.0.0.1 - - [15/Dec/2026 21:10:48] "GET /documents/SYN-PS24/manual/de HTTP/1.1" 200 -
+ok
+test_invalid_versions_and_invalid_text_do_not_mutate_registry (tests.test_documents.DocumentTests) ... ok
+test_missing_non_file_and_outside_storage_paths_are_rejected (tests.test_documents.DocumentTests) ... ok
+test_missing_selected_release_and_corrupt_registry_fail_explicitly (tests.test_documents.DocumentTests) ... ok
+test_requested_language_highest_version_is_scoped_to_sku_and_type (tests.test_documents.DocumentTests) ... ok
+test_application_ticket_cannot_change_factory_controls (tests.test_factory.FactoryTests) ... ok
+test_blocker_requires_reason_and_prerequisite (tests.test_factory.FactoryTests) ... ok
+test_dirty_repository_is_not_silently_committed (tests.test_factory.FactoryTests) ... ok
+test_duplicate_acceptance_ids_are_rejected (tests.test_factory.FactoryTests) ... ok
+test_failed_checks_cannot_be_reported_as_passed (tests.test_factory.FactoryTests) ... ok
+test_invalid_plan_json_has_a_visible_workflow_error (tests.test_factory.FactoryTests) ... ok
+test_missing_acceptance_test_cannot_pass (tests.test_factory.FactoryTests) ... ok
+test_no_new_regression_test_cannot_pass (tests.test_factory.FactoryTests) ... ok
+test_parallel_runs_and_finalized_rewrites_are_rejected (tests.test_factory.FactoryTests) ... ok
+test_pass_requires_executed_checks_and_records_new_files (tests.test_factory.FactoryTests) ... ok
+test_removed_baseline_test_cannot_pass (tests.test_factory.FactoryTests) ... ok
+test_run_path_cannot_escape_repository (tests.test_factory.FactoryTests) ... ok
+test_skipped_test_is_not_acceptance_evidence (tests.test_factory.FactoryTests) ... ok
+test_zero_discovered_tests_is_failure (tests.test_factory.FactoryTests) ... ok
+test_failed_atomic_replacement_preserves_catalog_and_cleans_temporary_file (tests.test_products.ProductTests) ... ok
+test_header_only_import_clears_catalog_and_missing_catalog_lists_empty (tests.test_products.ProductTests) ... ok
+test_health_remains_local_only (tests.test_products.ProductTests) ... ok
+test_invalid_headers_and_csv_structure_preserve_catalog (tests.test_products.ProductTests) ... ok
+test_missing_source_and_corrupt_catalog_are_visible_cli_errors (tests.test_products.ProductTests) ... ok
+test_multiline_csv_errors_use_physical_starting_lines (tests.test_products.ProductTests) ... ok
+test_nonfinite_nonpositive_and_nonnumeric_fields_are_rejected (tests.test_products.ProductTests) ... ok
+test_reports_all_bad_rows_and_reasons_without_replacing_catalog (tests.test_products.ProductTests) ... ok
+test_valid_csv_replaces_catalog_and_lists_via_cli (tests.test_products.ProductTests) ... ok
+test_cli_rejects_missing_consent_non_test_contact_and_invalid_quantity (tests.test_quotes.QuoteTests) ... ok
+test_corrupt_crm_and_unknown_ids_are_visible_errors (tests.test_quotes.QuoteTests) ... ok
+test_failed_crm_replacement_does_not_consume_idempotency_key (tests.test_quotes.QuoteTests) ... ok
+test_idempotent_retries_across_processes_compare_normalized_payload (tests.test_quotes.QuoteTests) ... ok
+test_identical_retry_survives_catalog_removal_and_performs_no_write (tests.test_quotes.QuoteTests) ... ok
+test_invalid_intake_does_not_change_crm_or_catalog (tests.test_quotes.QuoteTests) ... ok
+test_no_key_creates_independent_requests_and_empty_keys_are_rejected (tests.test_quotes.QuoteTests) ... ok
+test_reusing_key_for_different_payload_reports_conflict (tests.test_quotes.QuoteTests) ... ok
+test_routes_dach_north_america_and_global_with_country_normalization (tests.test_quotes.QuoteTests) ... ok
+test_submit_inspect_and_list_persist_across_cli_processes (tests.test_quotes.QuoteTests) ... ok
+
+----------------------------------------------------------------------
+Ran 44 tests in 127.990s
+
+OK

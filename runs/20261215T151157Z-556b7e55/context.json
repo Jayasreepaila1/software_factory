@@ -1,0 +1,28 @@
+{
+  "run_id": "20261215T151157Z-556b7e55",
+  "started_at": "2026-12-15T15:11:58+00:00",
+  "started_epoch": 1797347518.064858,
+  "baseline_commit": "beda950b9bfaf8c31e72c22626fcbcd18659a1f7",
+  "engine": "VS Code Copilot Agent",
+  "python": "3.10.11",
+  "baseline_files": {
+    ".github/copilot-instructions.md": "d1cdf15d34578786e7b54c58ccbf8d23231cdc71434ada5b625df53386816a00",
+    ".github/prompts/factory.prompt.md": "56f82770774134056df057d2353ea081022012a92bc544731351c005ad9138bc",
+    ".github/skills/factory/SKILL.md": "5e4ccbe4336206e1cef9b470611b7ea0c57be6762e1c23a13e61ca61b303d97a",
+    ".gitignore": "690a662f1df3499243c3c68a1447a89f5475a0e536e4a91b0ddd17a4080acb82",
+    "AGENTS.md": "f83348260ecc284fb51988b090395df7b1da336ae5f9b411c93ac67629a5ec5f",
+    "README.md": "5a5dbd72583f2278eb4d81cf9c6abfd148c56aa0c4db6392c6eaa916fa6b9431",
+    "factory.py": "a640c09717e5998c024aebeae11cf428ff7a784dc803665102378f5850e1854f",
+    "platform_app/__init__.py": "5fdec7edd10d4ae6ede1af7ad32c9f9fe42ff662148cb927d18aa03378499d32",
+    "platform_app/__main__.py": "de47bb76b4110627632897813b8eaff3d914d19eef297c3fa4bb00c9cbf58308",
+    "platform_app/products.py": "c5cb03ea772a5ab819065fb5b245e46729ef7a530c93f497b4035b492a962f9e",
+    "platform_app/storage.py": "6d963ccd782b9294b3e6879ee0af69385be246ac329058916bf63af7892c0a36",
+    "tests/__init__.py": "d3867472927c5bf8b0df77a7df3062ba5181e45f6d4d5016d189dba9cd26fcd0",
+    "tests/test_factory.py": "333908530952848d0bcd19d6139470aa1fa1a1bd49bbe4b090f9d9f2e84d7f4a",
+    "tests/test_products.py": "987cd8a3fa2f25c588224938ac23c54e874b4422366b11bbcfcc02c461e41bf6",
+    "tickets/01-product-data.txt": "bb7d448635d496e20b13bad4bb95bf611888f0a39d16acf0bda2650905adca6a",
+    "tickets/02-leads-crm.txt": "2588076ed41934c2154f536f438afa0305c1525a61a70799ff8da1583d5726e0",
+    "tickets/03-documents.txt": "4e2efc346890706229e2bed555437ac9dac43c7ec2d40182772ef4071640a3ab",
+    "tickets/04-unfamiliar-search.txt": "c591083bba6ad0e4dbaf3a93f13dc167c03b8c58d3564fbee4d9394f5658e1b8"
+  }
+}

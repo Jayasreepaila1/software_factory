@@ -1,0 +1,454 @@
+diff --git a/README.md b/README.md
+index 3daa109..1d24623 100644
+--- a/README.md
++++ b/README.md
+@@ -59,6 +59,37 @@ Listing a not-yet-created catalog returns an empty list; corrupt files are
+ errors, not empty catalogs. Successful commands print JSON to stdout; errors
+ return a nonzero exit code. This is not a connection to a real PIM.
+ 
++### Quote requests (local fake CRM)
++
++After importing the synthetic products above, submit and inspect a request:
++
++```powershell
++$quote = python -m platform_app --data-dir local_data quotes submit `
++  --company "Synthetic Controls" --email buyer@example.test --country DE `
++  --sku SYN-PS24 --quantity 2 --consent --idempotency-key demo-quote-001 |
++  ConvertFrom-Json
++$quote
++python -m platform_app --data-dir local_data quotes inspect $quote.request.id
++python -m platform_app --data-dir local_data quotes list
++```
++
++Accepted requests require a nonempty company, a conventional ASCII contact
++address ending in `.test`, an assigned two-letter ISO 3166-1 country code,
++a SKU in the local catalog, a positive integer quantity, and explicit
++`--consent`. No email is sent. DE/AT/CH route to `DACH`, US/CA to
++`North America`, and other accepted countries to `Global`. Requests and their
++IDs/teams persist in `quotes.json`; no external CRM is contacted.
++
++Company/email/SKU/key whitespace is trimmed, emails lowercased, and countries
++uppercased. SKU and key case remain significant. Retrying the same normalized
++payload with the same key returns the original request with `created: false`,
++even if its product is later removed. Changing the payload for that key
++returns a JSON `idempotency_conflict` error and exit code 3 without a write.
++Keys are optional, but cannot be blank; without one, each submission is new.
++Invalid intake, unknown IDs, and corrupt storage return nonzero errors.
++Argument syntax errors use argparse's standard stderr diagnostics.
++These file-based stand-ins assume one local writer at a time.
++
+ ## Give the factory a ticket
+ 
+ In a new Copilot **Agent** chat, type `/factory` followed by the plain-text
+diff --git a/platform_app/__main__.py b/platform_app/__main__.py
+index 55c90b4..a160960 100644
+--- a/platform_app/__main__.py
++++ b/platform_app/__main__.py
+@@ -7,6 +7,7 @@ from pathlib import Path
+ import sys
+ 
+ from platform_app.products import ImportValidationError, import_products, list_products
++from platform_app.quotes import IdempotencyConflict, inspect_request, list_requests, submit_request
+ from platform_app.storage import DataError
+ 
+ 
+@@ -21,11 +22,22 @@ def main(argv: list[str] | None = None) -> int:
+     product_import = product_commands.add_parser("import", help="Validate CSV and replace the catalog")
+     product_import.add_argument("csv", type=Path)
+     product_commands.add_parser("list", help="List the local product catalog")
++    quotes = commands.add_parser("quotes", help="Synthetic quote intake in a local fake CRM")
++    quote_commands = quotes.add_subparsers(dest="action", required=True)
++    quote_submit = quote_commands.add_parser("submit", help="Submit a synthetic quote request")
++    for field in ("company", "email", "country", "sku"):
++        quote_submit.add_argument(f"--{field}", required=True)
++    quote_submit.add_argument("--quantity", type=int, required=True)
++    quote_submit.add_argument("--consent", action="store_true", help="Record explicit consent")
++    quote_submit.add_argument("--idempotency-key")
++    quote_inspect = quote_commands.add_parser("inspect", help="Inspect a stored request by ID")
++    quote_inspect.add_argument("id")
++    quote_commands.add_parser("list", help="List requests in the local fake CRM")
+     args = parser.parse_args(argv)
+     try:
+         if args.command == "health":
+-            output = {"status": "ok", "integrations": "local-only"}
+-        else:
++            output: dict[str, object] = {"status": "ok", "integrations": "local-only"}
++        elif args.command == "products":
+             catalog = args.data_dir / "products.json"
+             if args.action == "import":
+                 imported = import_products(args.csv, catalog)
+@@ -33,6 +45,23 @@ def main(argv: list[str] | None = None) -> int:
+             else:
+                 output = {"integration": "local-file-pim",
+                           "products": [asdict(product) for product in list_products(catalog)]}
++        else:
++            crm = args.data_dir / "quotes.json"
++            output = {"integration": "local-fake-crm"}
++            if args.action == "submit":
++                values = {field: getattr(args, field) for field in
++                          ("company", "email", "country", "sku", "quantity", "consent")}
++                request, created = submit_request(
++                    args.data_dir / "products.json", crm, values, args.idempotency_key,
++                )
++                output.update(request=asdict(request), created=created)
++            elif args.action == "inspect":
++                output["request"] = asdict(inspect_request(crm, args.id))
++            else:
++                output["requests"] = [asdict(request) for request in list_requests(crm)]
++    except IdempotencyConflict as error:
++        print(json.dumps({"error": str(error), "code": "idempotency_conflict"}), file=sys.stderr)
++        return 3
+     except ImportValidationError as error:
+         print(json.dumps({"error": str(error), "rows": [asdict(row) for row in error.errors]}),
+               file=sys.stderr)
+--- /dev/null
++++ b/platform_app/quotes.py
+@@ -0,0 +1,144 @@
++"""Synthetic quote intake and routing backed by a local fake CRM."""
++
++from dataclasses import asdict, dataclass
++from pathlib import Path
++import re
++from typing import Mapping
++import uuid
++
++from platform_app.products import list_products
++from platform_app.storage import DataError, load_json, save_json
++
++
++COUNTRY_CODES = set("""
++AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ
++BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ
++CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ
++DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR
++GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY
++HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP
++KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY
++MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ
++NA NC NE NF NG NI NL NO NP NR NU NZ OM
++PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW
++SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ
++TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ
++VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW
++""".split())
++EMAIL_PATTERN = re.compile(
++    r"[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*"
++    r"@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+test",
++    re.IGNORECASE | re.ASCII,
++)
++
++
++@dataclass(frozen=True)
++class QuotePayload:
++    company: str
++    email: str
++    country: str
++    sku: str
++    quantity: int
++    consent: bool
++
++
++@dataclass(frozen=True)
++class QuoteRequest:
++    id: str
++    team: str
++    payload: QuotePayload
++    idempotency_key: str | None
++
++
++class IdempotencyConflict(DataError):
++    """A previously used key identifies a different request payload."""
++
++
++def _text(value: object, field: str) -> str:
++    if not isinstance(value, str) or not value.strip():
++        raise DataError(f"{field} must be a nonempty string")
++    return value.strip()
++
++
++def _payload(values: Mapping[str, object]) -> QuotePayload:
++    company = _text(values.get("company"), "company")
++    email = _text(values.get("email"), "email").lower()
++    if (not EMAIL_PATTERN.fullmatch(email) or len(email) > 254
++            or len(email.partition("@")[0]) > 64):
++        raise DataError("email must be a valid synthetic .test address")
++    country = _text(values.get("country"), "country").upper()
++    if country not in COUNTRY_CODES:
++        raise DataError("country must be an assigned two-letter ISO 3166-1 code")
++    sku = _text(values.get("sku"), "sku")
++    quantity = values.get("quantity")
++    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
++        raise DataError("quantity must be a positive integer")
++    if values.get("consent") is not True:
++        raise DataError("Explicit consent is required")
++    return QuotePayload(company, email, country, sku, quantity, True)
++
++
++def _key(value: object) -> str | None:
++    return None if value is None else _text(value, "idempotency key")
++
++
++def _team(country: str) -> str:
++    if country in {"DE", "AT", "CH"}:
++        return "DACH"
++    if country in {"US", "CA"}:
++        return "North America"
++    return "Global"
++
++
++def list_requests(crm: Path) -> list[QuoteRequest]:
++    if not crm.exists():
++        return []
++    value = load_json(crm)
++    if not isinstance(value, list):
++        raise DataError(f"Fake CRM {crm} must contain a JSON list")
++    requests = []
++    ids = set()
++    keys = set()
++    for index, item in enumerate(value, start=1):
++        if not isinstance(item, dict) or not isinstance(item.get("payload"), dict):
++            raise DataError(f"Invalid fake CRM request {index}: expected an object with a payload")
++        payload = _payload(item["payload"])
++        identifier = _text(item.get("id"), "Stored request ID")
++        key = _key(item.get("idempotency_key"))
++        team = _team(payload.country)
++        if item.get("team") != team:
++            raise DataError(f"Invalid routing team in fake CRM request {identifier}")
++        if identifier in ids or (key is not None and key in keys):
++            raise DataError("Duplicate request ID or idempotency key in fake CRM")
++        ids.add(identifier)
++        if key is not None:
++            keys.add(key)
++        requests.append(QuoteRequest(identifier, team, payload, key))
++    return requests
++
++
++def submit_request(
++    catalog: Path, crm: Path, values: Mapping[str, object], idempotency_key: str | None = None,
++) -> tuple[QuoteRequest, bool]:
++    payload = _payload(values)
++    key = _key(idempotency_key)
++    requests = list_requests(crm)
++    if key is not None:
++        for request in requests:
++            if request.idempotency_key == key:
++                if request.payload != payload:
++                    raise IdempotencyConflict("Idempotency conflict: key already used with a different payload")
++                return request, False
++    if payload.sku not in {product.sku for product in list_products(catalog)}:
++        raise DataError(f"Unknown product SKU: {payload.sku}")
++    request = QuoteRequest("QR-" + uuid.uuid4().hex, _team(payload.country), payload, key)
++    requests.append(request)
++    save_json(crm, [asdict(item) for item in requests])
++    return request, True
++
++
++def inspect_request(crm: Path, identifier: str) -> QuoteRequest:
++    for request in list_requests(crm):
++        if request.id == identifier:
++            return request
++    raise DataError(f"Unknown quote request ID: {identifier}")
+--- /dev/null
++++ b/tests/test_quotes.py
+@@ -0,0 +1,201 @@
++from dataclasses import asdict
++import json
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++from platform_app.products import import_products
++from platform_app.quotes import list_requests, submit_request
++from platform_app.storage import DataError
++
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++class QuoteTests(unittest.TestCase):
++    def setUp(self):
++        temporary = tempfile.TemporaryDirectory()
++        self.addCleanup(temporary.cleanup)
++        self.root = Path(temporary.name)
++        self.data = self.root / "data"
++        self.catalog = self.data / "products.json"
++        self.crm = self.data / "quotes.json"
++        source = self.root / "products.csv"
++        source.write_text(
++            "sku,name,voltage_v,power_w,lifecycle\nSYN-PS24,Synthetic supply,24,120,active\n",
++            encoding="utf-8",
++        )
++        import_products(source, self.catalog)
++        self.payload = {
++            "company": "Synthetic Controls", "email": "buyer@example.test",
++            "country": "DE", "sku": "SYN-PS24", "quantity": 2, "consent": True,
++        }
++
++    def cli(self, *args):
++        return subprocess.run(
++            [sys.executable, "-m", "platform_app", "--data-dir", str(self.data), *args],
++            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=15,
++        )
++
++    def submit_cli(self, quantity="2", email="buyer@example.test", country="DE",
++                   consent=True, key=None):
++        args = [
++            "quotes", "submit", "--company", "Synthetic Controls", "--email", email,
++            "--country", country, "--sku", "SYN-PS24", "--quantity", quantity,
++        ]
++        if consent:
++            args.append("--consent")
++        if key is not None:
++            args.extend(["--idempotency-key", key])
++        return self.cli(*args)
++
++    def test_submit_inspect_and_list_persist_across_cli_processes(self):
++        submitted = self.submit_cli()
++        self.assertEqual(submitted.returncode, 0, submitted.stderr)
++        output = json.loads(submitted.stdout)
++        self.assertTrue(output["created"])
++        self.assertEqual(output["integration"], "local-fake-crm")
++        request = output["request"]
++        self.assertTrue(request["id"].startswith("QR-"))
++        self.assertEqual(request["team"], "DACH")
++        self.assertEqual(request["payload"], self.payload)
++        inspected = self.cli("quotes", "inspect", request["id"])
++        self.assertEqual(inspected.returncode, 0, inspected.stderr)
++        self.assertEqual(json.loads(inspected.stdout)["request"], request)
++        listed = self.cli("quotes", "list")
++        self.assertEqual(listed.returncode, 0, listed.stderr)
++        self.assertEqual(json.loads(listed.stdout)["requests"], [request])
++        self.assertEqual([asdict(item) for item in list_requests(self.crm)], [request])
++
++    def test_routes_dach_north_america_and_global_with_country_normalization(self):
++        routes = {
++            " de ": "DACH", "AT": "DACH", "ch": "DACH",
++            "US": "North America", "ca": "North America",
++            "FR": "Global", "JP": "Global", "GB": "Global", "BR": "Global", "ZA": "Global",
++        }
++        ids = set()
++        for country, team in routes.items():
++            with self.subTest(country=country):
++                request, created = submit_request(
++                    self.catalog, self.crm, {**self.payload, "country": country},
++                )
++                self.assertTrue(created)
++                self.assertEqual(request.team, team)
++                self.assertEqual(request.payload.country, country.strip().upper())
++                ids.add(request.id)
++        self.assertEqual(len(ids), len(routes))
++        self.assertEqual(len(list_requests(self.crm)), len(routes))
++
++    def test_invalid_intake_does_not_change_crm_or_catalog(self):
++        submit_request(self.catalog, self.crm, self.payload)
++        original_crm = self.crm.read_bytes()
++        original_catalog = self.catalog.read_bytes()
++        invalid = {
++            "company": ["", "  ", None],
++            "email": ["", "buyer@example.invalid", "buyer@@example.test",
++                      ".buyer@example.test", "buyer@bad..test", "buyer@example.test.invalid"],
++            "country": ["", "USA", "D1", "ZZ", "UK", None],
++            "sku": ["", "UNKNOWN", "syn-ps24"],
++            "quantity": [0, -1, 1.5, True, "2", None],
++            "consent": [False, None, "true", 1],
++        }
++        for field, values in invalid.items():
++            for value in values:
++                with self.subTest(field=field, value=value):
++                    with self.assertRaises(DataError):
++                        submit_request(self.catalog, self.crm, {**self.payload, field: value})
++                    self.assertEqual(self.crm.read_bytes(), original_crm)
++                    self.assertEqual(self.catalog.read_bytes(), original_catalog)
++        missing_consent = {key: value for key, value in self.payload.items() if key != "consent"}
++        with self.assertRaisesRegex(DataError, "consent"):
++            submit_request(self.catalog, self.crm, missing_consent)
++
++    def test_cli_rejects_missing_consent_non_test_contact_and_invalid_quantity(self):
++        for options in ({"consent": False}, {"email": "buyer@example.invalid"},
++                        {"quantity": "0"}, {"quantity": "1.5"}):
++            with self.subTest(options=options):
++                result = self.submit_cli(**options)
++                self.assertEqual(result.returncode, 2)
++                self.assertNotEqual(result.stderr, "")
++                self.assertEqual(result.stdout, "")
++                self.assertFalse(self.crm.exists())
++
++    def test_idempotent_retries_across_processes_compare_normalized_payload(self):
++        first = self.submit_cli(key=" retry-001 ")
++        self.assertEqual(first.returncode, 0, first.stderr)
++        original = self.crm.read_bytes()
++        retry = self.submit_cli(key="retry-001", country="de", email="BUYER@EXAMPLE.TEST")
++        self.assertEqual(retry.returncode, 0, retry.stderr)
++        output = json.loads(retry.stdout)
++        self.assertFalse(output["created"])
++        self.assertEqual(output["request"]["id"], json.loads(first.stdout)["request"]["id"])
++        self.assertEqual(len(list_requests(self.crm)), 1)
++        self.assertEqual(self.crm.read_bytes(), original)
++
++    def test_reusing_key_for_different_payload_reports_conflict(self):
++        accepted = self.submit_cli(key="conflict-001")
++        self.assertEqual(accepted.returncode, 0, accepted.stderr)
++        original = self.crm.read_bytes()
++        conflict = self.submit_cli(key="conflict-001", quantity="3")
++        self.assertEqual(conflict.returncode, 3)
++        self.assertEqual(json.loads(conflict.stderr)["code"], "idempotency_conflict")
++        self.assertEqual(conflict.stdout, "")
++        self.assertEqual(self.crm.read_bytes(), original)
++
++    def test_identical_retry_survives_catalog_removal_and_performs_no_write(self):
++        first, _ = submit_request(self.catalog, self.crm, self.payload, "persisted")
++        self.catalog.unlink()
++        with patch("platform_app.quotes.save_json") as save:
++            retry, created = submit_request(self.catalog, self.crm, self.payload, "persisted")
++        self.assertEqual(retry, first)
++        self.assertFalse(created)
++        save.assert_not_called()
++        with self.assertRaisesRegex(DataError, "Unknown product"):
++            submit_request(self.catalog, self.crm, self.payload, "new-key")
++
++    def test_no_key_creates_independent_requests_and_empty_keys_are_rejected(self):
++        first, _ = submit_request(self.catalog, self.crm, self.payload)
++        second, _ = submit_request(self.catalog, self.crm, self.payload)
++        self.assertNotEqual(first.id, second.id)
++        self.assertEqual(len(list_requests(self.crm)), 2)
++        original = self.crm.read_bytes()
++        for key in ("", "  "):
++            with self.subTest(key=key):
++                with self.assertRaisesRegex(DataError, "idempotency key"):
++                    submit_request(self.catalog, self.crm, self.payload, key)
++                self.assertEqual(self.crm.read_bytes(), original)
++
++    def test_corrupt_crm_and_unknown_ids_are_visible_errors(self):
++        unknown = self.cli("quotes", "inspect", "QR-not-present")
++        self.assertEqual(unknown.returncode, 2)
++        self.assertIn("Unknown quote request", json.loads(unknown.stderr)["error"])
++        request, _ = submit_request(self.catalog, self.crm, self.payload)
++        record = asdict(request)
++        for text in ("{broken", "{}", "[null]", "[{}]", json.dumps([record, record]),
++                     json.dumps([{**record, "team": "Wrong team"}])):
++            with self.subTest(text=text):
++                self.crm.write_text(text, encoding="utf-8")
++                listed = self.cli("quotes", "list")
++                self.assertEqual(listed.returncode, 2)
++                self.assertIn("error", json.loads(listed.stderr))
++                self.assertEqual(listed.stdout, "")
++                self.assertEqual(self.crm.read_text(encoding="utf-8"), text)
++
++    def test_failed_crm_replacement_does_not_consume_idempotency_key(self):
++        submit_request(self.catalog, self.crm, self.payload, "first")
++        original = self.crm.read_bytes()
++        with patch("platform_app.storage.os.replace", side_effect=OSError("CRM write denied")):
++            with self.assertRaisesRegex(OSError, "CRM write denied"):
++                submit_request(self.catalog, self.crm, self.payload, "retry-after-failure")
++        self.assertEqual(self.crm.read_bytes(), original)
++        self.assertEqual(list(self.data.glob(".quotes.json.*.tmp")), [])
++        _, created = submit_request(self.catalog, self.crm, self.payload, "retry-after-failure")
++        self.assertTrue(created)
++        self.assertEqual(len(list_requests(self.crm)), 2)
++
++
++if __name__ == "__main__":
++    unittest.main()

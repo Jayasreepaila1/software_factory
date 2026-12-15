@@ -1,0 +1,61 @@
+RUN_ID=20261215T150814Z-c401da46
+baseline: PASS; 1 tests; log: runs\20261215T150814Z-c401da46\checks\01-baseline.log
+RUN_ID=20261215T150820Z-2ec41b4b
+baseline: PASS; 1 tests; log: runs\20261215T150820Z-2ec41b4b\checks\01-baseline.log
+BLOCKED: C:\Users\KK6196\AppData\Local\Temp\tmp0cnk295k\runs\20261215T150820Z-2ec41b4b\REPORT.md
+RUN_ID=20261215T150831Z-80d40ca2
+baseline: PASS; 1 tests; log: runs\20261215T150831Z-80d40ca2\checks\01-baseline.log
+RUN_ID=20261215T150837Z-833bc6d6
+baseline: PASS; 1 tests; log: runs\20261215T150837Z-833bc6d6\checks\01-baseline.log
+final: FAIL; 2 tests; log: runs\20261215T150837Z-833bc6d6\checks\02-final.log
+RUN_ID=20261215T150845Z-ea1d3848
+baseline: PASS; 1 tests; log: runs\20261215T150845Z-ea1d3848\checks\01-baseline.log
+RUN_ID=20261215T150851Z-364a94d2
+baseline: PASS; 1 tests; log: runs\20261215T150851Z-364a94d2\checks\01-baseline.log
+final: PASS; 2 tests; log: runs\20261215T150851Z-364a94d2\checks\02-final.log
+RUN_ID=20261215T150859Z-379b34eb
+baseline: PASS; 1 tests; log: runs\20261215T150859Z-379b34eb\checks\01-baseline.log
+final: PASS; 1 tests; log: runs\20261215T150859Z-379b34eb\checks\02-final.log
+RUN_ID=20261215T150907Z-e212cd0d
+baseline: PASS; 1 tests; log: runs\20261215T150907Z-e212cd0d\checks\01-baseline.log
+BLOCKED: C:\Users\KK6196\AppData\Local\Temp\tmpi3lrn87b\runs\20261215T150907Z-e212cd0d\REPORT.md
+RUN_ID=20261215T150915Z-bf16090d
+baseline: PASS; 1 tests; log: runs\20261215T150915Z-bf16090d\checks\01-baseline.log
+final: PASS; 2 tests; log: runs\20261215T150915Z-bf16090d\checks\02-final.log
+PASSED: C:\Users\KK6196\AppData\Local\Temp\tmp87vz87qb\runs\20261215T150915Z-bf16090d\REPORT.md
+RUN_ID=20261215T150924Z-240594b5
+baseline: PASS; 1 tests; log: runs\20261215T150924Z-240594b5\checks\01-baseline.log
+final: PASS; 1 tests; log: runs\20261215T150924Z-240594b5\checks\02-final.log
+RUN_ID=20261215T150935Z-5058ee75
+baseline: PASS; 1 tests; log: runs\20261215T150935Z-5058ee75\checks\01-baseline.log
+final: PASS; 2 tests; log: runs\20261215T150935Z-5058ee75\checks\02-final.log
+RUN_ID=20261215T150944Z-9967215e
+baseline: FAIL; 0 tests; log: runs\20261215T150944Z-9967215e\checks\01-baseline.log
+test_application_ticket_cannot_change_factory_controls (tests.test_factory.FactoryTests) ... ok
+test_blocker_requires_reason_and_prerequisite (tests.test_factory.FactoryTests) ... ok
+test_dirty_repository_is_not_silently_committed (tests.test_factory.FactoryTests) ... ok
+test_duplicate_acceptance_ids_are_rejected (tests.test_factory.FactoryTests) ... ok
+test_failed_checks_cannot_be_reported_as_passed (tests.test_factory.FactoryTests) ... ok
+test_invalid_plan_json_has_a_visible_workflow_error (tests.test_factory.FactoryTests) ... ok
+test_missing_acceptance_test_cannot_pass (tests.test_factory.FactoryTests) ... ok
+test_no_new_regression_test_cannot_pass (tests.test_factory.FactoryTests) ... ok
+test_parallel_runs_and_finalized_rewrites_are_rejected (tests.test_factory.FactoryTests) ... ok
+test_pass_requires_executed_checks_and_records_new_files (tests.test_factory.FactoryTests) ... ok
+test_removed_baseline_test_cannot_pass (tests.test_factory.FactoryTests) ... ok
+test_run_path_cannot_escape_repository (tests.test_factory.FactoryTests) ... ok
+test_skipped_test_is_not_acceptance_evidence (tests.test_factory.FactoryTests) ... ok
+test_zero_discovered_tests_is_failure (tests.test_factory.FactoryTests) ... ok
+test_failed_atomic_replacement_preserves_catalog_and_cleans_temporary_file (tests.test_products.ProductTests) ... ok
+test_header_only_import_clears_catalog_and_missing_catalog_lists_empty (tests.test_products.ProductTests) ... ok
+test_health_remains_local_only (tests.test_products.ProductTests) ... ok
+test_invalid_headers_and_csv_structure_preserve_catalog (tests.test_products.ProductTests) ... ok
+test_missing_source_and_corrupt_catalog_are_visible_cli_errors (tests.test_products.ProductTests) ... ok
+test_multiline_csv_errors_use_physical_starting_lines (tests.test_products.ProductTests) ... ok
+test_nonfinite_nonpositive_and_nonnumeric_fields_are_rejected (tests.test_products.ProductTests) ... ok
+test_reports_all_bad_rows_and_reasons_without_replacing_catalog (tests.test_products.ProductTests) ... ok
+test_valid_csv_replaces_catalog_and_lists_via_cli (tests.test_products.ProductTests) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 102.642s
+
+OK

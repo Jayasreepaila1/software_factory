@@ -1,0 +1,9 @@
+Area: Product data
+Product management needs a local import for industrial power-supply products.
+Accept a CSV with sku, name, voltage_v, power_w and lifecycle.
+Require a nonempty SKU and name, finite positive numeric voltage and power,
+and lifecycle new, active or end_of_life. Reject duplicate SKUs in the import.
+Report all bad rows with row numbers and reasons. If any row is invalid,
+do not replace the existing catalog. A valid import replaces the local catalog.
+Provide commands to import and list products. Use a local file stand-in for
+the PIM; no external system or real product data.

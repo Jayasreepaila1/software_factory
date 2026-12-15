@@ -1,0 +1,745 @@
+diff --git a/README.md b/README.md
+index 1d24623..504169a 100644
+--- a/README.md
++++ b/README.md
+@@ -90,6 +90,73 @@ Invalid intake, unknown IDs, and corrupt storage return nonzero errors.
+ Argument syntax errors use argparse's standard stderr diagnostics.
+ These file-based stand-ins assume one local writer at a time.
+ 
++### Released documents and stable QR URLs (local document-service stand-in)
++
++Create a synthetic UTF-8 document **inside** the document storage directory,
++then register its released version. Registration does not copy outside files:
++
++```powershell
++New-Item -ItemType Directory -Force local_data\documents | Out-Null
++"Synthetic equipment manual, English release 1." |
++  Set-Content -Encoding utf8 -Path local_data\documents\manual-en-v1.txt
++python -m platform_app --data-dir local_data documents register `
++  --sku SYN-PS24 --type manual --language en --version 1 `
++  --file local_data\documents\manual-en-v1.txt
++$document = python -m platform_app --data-dir local_data documents resolve `
++  --sku SYN-PS24 --type manual --language de | ConvertFrom-Json
++$document
++$qrUrl = $document.url
++python -m platform_app --data-dir local_data documents resolve $qrUrl
++```
++
++The version-independent URL is
++`http://127.0.0.1:8000/documents/SYN-PS24/manual/de`. Its requested language
++stays `de` even when resolution returns an English release with
++`fallback: true`. Register a newer English release, then reuse **the same URL**:
++
++```powershell
++"Synthetic equipment manual, English release 2." |
++  Set-Content -Encoding utf8 -Path local_data\documents\manual-en-v2.txt
++python -m platform_app --data-dir local_data documents register `
++  --sku SYN-PS24 --type manual --language en --version 2 `
++  --file local_data\documents\manual-en-v2.txt
++python -m platform_app --data-dir local_data documents resolve $qrUrl
++```
++
++To make the URL serve the actual text, run this command in another local
++terminal and open `$qrUrl` in a browser. Stop the server with Ctrl+C:
++
++```powershell
++python -m platform_app --data-dir local_data documents serve
++```
++
++The server binds only `127.0.0.1`; this is not an external document service.
++Responses include `Content-Language`, `X-Document-Version`,
++`X-Requested-Language`, and explicit `X-Language-Fallback: true/false` headers.
++Responses disable caching so a subsequent release is not hidden by a stale QR
++response or an earlier not-found result.
++For another fixed port, put `--port 8123` immediately after `documents` on
++register/resolve/serve commands. Keep the port and data directory stable for
++printed QR URLs; URL-based CLI resolution reads the registry without fetching
++the URL or requiring the server.
++
++Versions must be positive integers, unique per SKU/type/language; all registered
++versions are released, with no draft workflow. Highest requested-language
++version wins even over a newer English version. Only if that language has none
++does the highest `en` release win. If neither exists, CLI resolution returns
++`document_not_found` (exit 4), and HTTP returns 404. A missing selected file is
++also an explicit error, never a silent downgrade to an older release.
++
++Files must remain within `local_data\documents` (or the selected data
++directory's `documents` subdirectory), including after symlink resolution.
++Missing files, directories, invalid UTF-8, duplicate versions, and escaping
++paths cannot be registered. Keep released files available and unchanged.
++The registry is `documents.json` and is atomically replaced on registration.
++SKU/type case is significant; URL components are escaped. Languages are
++case-normalized two/three-letter codes with optional hyphenated subtags such
++as `de-CH`. Standalone dot segments and control characters are rejected.
++Document links remain independent of current catalog membership.
++
+ ## Give the factory a ticket
+ 
+ In a new Copilot **Agent** chat, type `/factory` followed by the plain-text
+diff --git a/platform_app/__main__.py b/platform_app/__main__.py
+index a160960..446767e 100644
+--- a/platform_app/__main__.py
++++ b/platform_app/__main__.py
+@@ -6,6 +6,9 @@ import json
+ from pathlib import Path
+ import sys
+ 
++from platform_app.documents import (
++    DocumentNotFound, create_document_server, register_document, resolve_document, stable_url,
++)
+ from platform_app.products import ImportValidationError, import_products, list_products
+ from platform_app.quotes import IdempotencyConflict, inspect_request, list_requests, submit_request
+ from platform_app.storage import DataError
+@@ -33,6 +36,21 @@ def main(argv: list[str] | None = None) -> int:
+     quote_inspect = quote_commands.add_parser("inspect", help="Inspect a stored request by ID")
+     quote_inspect.add_argument("id")
+     quote_commands.add_parser("list", help="List requests in the local fake CRM")
++    documents = commands.add_parser("documents", help="Released local text documents and QR URLs")
++    documents.add_argument("--port", type=int, default=8000, help="Loopback URL/server port (default: 8000)")
++    document_commands = documents.add_subparsers(dest="action", required=True)
++    document_register = document_commands.add_parser("register", help="Register a released UTF-8 text document")
++    for field in ("sku", "language"):
++        document_register.add_argument(f"--{field}", required=True)
++    document_register.add_argument("--type", dest="document_type", required=True)
++    document_register.add_argument("--version", type=int, required=True)
++    document_register.add_argument("--file", type=Path, required=True)
++    document_resolve = document_commands.add_parser("resolve", help="Resolve a stable URL or SKU/type/language")
++    document_resolve.add_argument("url", nargs="?")
++    for field in ("sku", "language"):
++        document_resolve.add_argument(f"--{field}")
++    document_resolve.add_argument("--type", dest="document_type")
++    document_commands.add_parser("serve", help="Serve stable URLs on 127.0.0.1 only; Ctrl+C stops")
+     args = parser.parse_args(argv)
+     try:
+         if args.command == "health":
+@@ -45,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
+             else:
+                 output = {"integration": "local-file-pim",
+                           "products": [asdict(product) for product in list_products(catalog)]}
+-        else:
++        elif args.command == "quotes":
+             crm = args.data_dir / "quotes.json"
+             output = {"integration": "local-fake-crm"}
+             if args.action == "submit":
+@@ -59,6 +77,36 @@ def main(argv: list[str] | None = None) -> int:
+                 output["request"] = asdict(inspect_request(crm, args.id))
+             else:
+                 output["requests"] = [asdict(request) for request in list_requests(crm)]
++        else:
++            output = {"integration": "local-file-documents"}
++            if args.action == "register":
++                document, url = register_document(
++                    args.data_dir, args.sku, args.document_type, args.language, args.version,
++                    args.file, args.port,
++                )
++                output.update(document=asdict(document), url=url)
++            elif args.action == "resolve":
++                if args.url is not None:
++                    if any(value is not None for value in (args.sku, args.document_type, args.language)):
++                        raise DataError("Use either a URL or --sku/--type/--language, not both")
++                    url = args.url
++                else:
++                    url = stable_url(args.sku, args.document_type, args.language, args.port)
++                output.update(asdict(resolve_document(args.data_dir, url)))
++            else:
++                with create_document_server(args.data_dir, args.port) as server:
++                    print(json.dumps({
++                        "integration": "local-file-documents",
++                        "base_url": f"http://127.0.0.1:{server.server_port}",
++                    }), flush=True)
++                    try:
++                        server.serve_forever()
++                    except KeyboardInterrupt:
++                        print(json.dumps({"status": "stopped", "integration": "local-file-documents"}))
++                return 0
++    except DocumentNotFound as error:
++        print(json.dumps({"error": str(error), "code": "document_not_found"}), file=sys.stderr)
++        return 4
+     except IdempotencyConflict as error:
+         print(json.dumps({"error": str(error), "code": "idempotency_conflict"}), file=sys.stderr)
+         return 3
+diff --git a/platform_app/quotes.py b/platform_app/quotes.py
+index 86917f3..5523b4e 100644
+--- a/platform_app/quotes.py
++++ b/platform_app/quotes.py
+@@ -7,7 +7,7 @@ from typing import Mapping
+ import uuid
+ 
+ from platform_app.products import list_products
+-from platform_app.storage import DataError, load_json, save_json
++from platform_app.storage import DataError, load_json, require_text, save_json
+ 
+ 
+ COUNTRY_CODES = set("""
+@@ -54,22 +54,16 @@ class IdempotencyConflict(DataError):
+     """A previously used key identifies a different request payload."""
+ 
+ 
+-def _text(value: object, field: str) -> str:
+-    if not isinstance(value, str) or not value.strip():
+-        raise DataError(f"{field} must be a nonempty string")
+-    return value.strip()
+-
+-
+ def _payload(values: Mapping[str, object]) -> QuotePayload:
+-    company = _text(values.get("company"), "company")
+-    email = _text(values.get("email"), "email").lower()
++    company = require_text(values.get("company"), "company")
++    email = require_text(values.get("email"), "email").lower()
+     if (not EMAIL_PATTERN.fullmatch(email) or len(email) > 254
+             or len(email.partition("@")[0]) > 64):
+         raise DataError("email must be a valid synthetic .test address")
+-    country = _text(values.get("country"), "country").upper()
++    country = require_text(values.get("country"), "country").upper()
+     if country not in COUNTRY_CODES:
+         raise DataError("country must be an assigned two-letter ISO 3166-1 code")
+-    sku = _text(values.get("sku"), "sku")
++    sku = require_text(values.get("sku"), "sku")
+     quantity = values.get("quantity")
+     if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+         raise DataError("quantity must be a positive integer")
+@@ -79,7 +73,7 @@ def _payload(values: Mapping[str, object]) -> QuotePayload:
+ 
+ 
+ def _key(value: object) -> str | None:
+-    return None if value is None else _text(value, "idempotency key")
++    return None if value is None else require_text(value, "idempotency key")
+ 
+ 
+ def _team(country: str) -> str:
+@@ -103,7 +97,7 @@ def list_requests(crm: Path) -> list[QuoteRequest]:
+         if not isinstance(item, dict) or not isinstance(item.get("payload"), dict):
+             raise DataError(f"Invalid fake CRM request {index}: expected an object with a payload")
+         payload = _payload(item["payload"])
+-        identifier = _text(item.get("id"), "Stored request ID")
++        identifier = require_text(item.get("id"), "Stored request ID")
+         key = _key(item.get("idempotency_key"))
+         team = _team(payload.country)
+         if item.get("team") != team:
+diff --git a/platform_app/storage.py b/platform_app/storage.py
+index f155d5f..bbf7d42 100644
+--- a/platform_app/storage.py
++++ b/platform_app/storage.py
+@@ -10,6 +10,12 @@ class DataError(ValueError):
+     """Invalid input or invalid persisted application data."""
+ 
+ 
++def require_text(value: object, field: str) -> str:
++    if not isinstance(value, str) or not value.strip():
++        raise DataError(f"{field} must be a nonempty string")
++    return value.strip()
++
++
+ def load_json(path: Path) -> object:
+     try:
+         return json.loads(path.read_text(encoding="utf-8"))
+--- /dev/null
++++ b/platform_app/documents.py
+@@ -0,0 +1,209 @@
++"""Released text documents and stable URLs for a local document-service stand-in."""
++
++from dataclasses import asdict, dataclass
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++import json
++from pathlib import Path
++import re
++from urllib.parse import quote, unquote, urlsplit
++
++from platform_app.storage import DataError, load_json, require_text, save_json
++
++
++@dataclass(frozen=True)
++class ReleasedDocument:
++    sku: str
++    document_type: str
++    language: str
++    version: int
++    path: str
++    released: bool = True
++
++
++@dataclass(frozen=True)
++class ResolvedDocument:
++    url: str
++    requested_language: str
++    fallback: bool
++    document: ReleasedDocument
++    file: str
++
++
++class DocumentNotFound(DataError):
++    """No requested/English release or no file for the selected release."""
++
++
++class InvalidDocumentURL(DataError):
++    """A URL is not a canonical local document reference."""
++
++
++def _identity(sku: object, document_type: object, language: object) -> tuple[str, str, str]:
++    sku = require_text(sku, "sku")
++    document_type = require_text(document_type, "document type")
++    for field, value in (("sku", sku), ("document type", document_type)):
++        if value in {".", ".."} or not value.isprintable():
++            raise DataError(f"{field} cannot be a dot segment or contain control characters")
++    language = require_text(language, "language").lower()
++    if not re.fullmatch(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*", language, flags=re.ASCII):
++        raise DataError("language must be a two/three-letter code with optional hyphenated subtags")
++    return sku, document_type, language
++
++
++def _version(value: object) -> int:
++    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
++        raise DataError("version must be a positive integer")
++    return value
++
++
++def _origin(port: int) -> str:
++    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
++        raise DataError("port must be an integer between 1 and 65535")
++    return f"http://127.0.0.1:{port}"
++
++
++def stable_url(sku: str, document_type: str, language: str, port: int = 8000) -> str:
++    identity = _identity(sku, document_type, language)
++    return _origin(port) + "/documents/" + "/".join(quote(part, safe="") for part in identity)
++
++
++def parse_document_url(url: str) -> tuple[str, str, str]:
++    try:
++        parts = urlsplit(require_text(url, "document URL"))
++        port = parts.port
++        if (parts.scheme != "http" or port is None
++                or parts.netloc != f"127.0.0.1:{port}" or parts.query or parts.fragment):
++            raise ValueError("Expected a loopback HTTP URL without query or fragment")
++        segments = parts.path.split("/")
++        if len(segments) != 5 or segments[:2] != ["", "documents"]:
++            raise ValueError("Expected /documents/<sku>/<type>/<language>")
++        identity = _identity(*(unquote(part, errors="strict") for part in segments[2:]))
++        if stable_url(*identity, port=port) != url:
++            raise ValueError("URL must use its canonical encoded form")
++        return identity
++    except (ValueError, UnicodeError) as error:
++        raise InvalidDocumentURL(f"Invalid local document URL: {error}") from error
++
++
++def _inside_storage(storage: Path, path: Path) -> Path:
++    resolved = path.resolve()
++    if not resolved.is_relative_to(storage.resolve()):
++        raise DataError("Document path must remain inside the local document storage directory")
++    return resolved
++
++
++def _registry(data_dir: Path) -> list[ReleasedDocument]:
++    registry = data_dir / "documents.json"
++    if not registry.exists():
++        return []
++    value = load_json(registry)
++    if not isinstance(value, list):
++        raise DataError("Document registry must contain a JSON list")
++    documents = []
++    seen = set()
++    storage = data_dir / "documents"
++    for index, item in enumerate(value, start=1):
++        if not isinstance(item, dict) or item.get("released") is not True:
++            raise DataError(f"Invalid released document entry {index}")
++        sku, document_type, language = _identity(
++            item.get("sku"), item.get("document_type"), item.get("language"),
++        )
++        version = _version(item.get("version"))
++        path = require_text(item.get("path"), "Stored document path")
++        relative = Path(path)
++        if relative.anchor:
++            raise DataError("Stored document paths must be relative to document storage")
++        _inside_storage(storage, storage / relative)
++        key = (sku, document_type, language, version)
++        if key in seen:
++            raise DataError("Duplicate document version in registry")
++        seen.add(key)
++        documents.append(ReleasedDocument(sku, document_type, language, version, path))
++    return documents
++
++
++def register_document(
++    data_dir: Path, sku: str, document_type: str, language: str, version: int,
++    file: Path, port: int = 8000,
++) -> tuple[ReleasedDocument, str]:
++    sku, document_type, language = _identity(sku, document_type, language)
++    version = _version(version)
++    url = stable_url(sku, document_type, language, port)
++    storage = (data_dir / "documents").resolve()
++    selected = _inside_storage(storage, file)
++    if not selected.is_file():
++        raise DataError(f"Document file not found or not a regular file: {selected}")
++    selected.read_text(encoding="utf-8-sig")
++    documents = _registry(data_dir)
++    if any((item.sku, item.document_type, item.language, item.version)
++           == (sku, document_type, language, version) for item in documents):
++        raise DataError("Duplicate document version for this SKU, type and language")
++    document = ReleasedDocument(
++        sku, document_type, language, version, str(selected.relative_to(storage)),
++    )
++    save_json(data_dir / "documents.json", [asdict(item) for item in [*documents, document]])
++    return document, url
++
++
++def resolve_document(data_dir: Path, url: str) -> ResolvedDocument:
++    sku, document_type, language = parse_document_url(url)
++    matching = [
++        item for item in _registry(data_dir)
++        if item.sku == sku and item.document_type == document_type
++    ]
++    candidates = [item for item in matching if item.language == language]
++    if not candidates:
++        candidates = [item for item in matching if item.language == "en"]
++    if not candidates:
++        raise DocumentNotFound(
++            f"No released document for SKU {sku!r}, type {document_type!r}, language {language!r} or en"
++        )
++    document = max(candidates, key=lambda item: item.version)
++    selected = _inside_storage(data_dir / "documents", data_dir / "documents" / document.path)
++    if not selected.is_file():
++        raise DocumentNotFound(f"Registered document file not found: {selected}")
++    return ResolvedDocument(url, language, document.language != language, document, str(selected))
++
++
++def create_document_server(data_dir: Path, port: int = 8000) -> ThreadingHTTPServer:
++    if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
++        raise DataError("Server port must be an integer between 0 and 65535")
++
++    class Handler(BaseHTTPRequestHandler):
++        def error_response(self, status: int, error: Exception) -> None:
++            content = json.dumps({"error": str(error)}).encode("utf-8")
++            self.send_response(status)
++            self.send_header("Content-Type", "application/json")
++            self.send_header("Content-Length", str(len(content)))
++            self.send_header("Cache-Control", "no-store")
++            self.end_headers()
++            self.wfile.write(content)
++
++        def do_GET(self) -> None:
++            try:
++                url = _origin(server.server_port) + self.path
++                resolved = resolve_document(data_dir, url)
++                content = Path(resolved.file).read_bytes()
++                content.decode("utf-8-sig")
++            except DocumentNotFound as error:
++                self.error_response(404, error)
++                return
++            except InvalidDocumentURL as error:
++                self.error_response(400, error)
++                return
++            except (DataError, OSError, UnicodeError) as error:
++                self.error_response(500, error)
++                return
++            self.send_response(200)
++            self.send_header("Content-Type", "text/plain; charset=utf-8")
++            self.send_header("Content-Length", str(len(content)))
++            self.send_header("Cache-Control", "no-store")
++            self.send_header("Content-Language", resolved.document.language)
++            self.send_header("X-Document-Version", str(resolved.document.version))
++            self.send_header("X-Requested-Language", resolved.requested_language)
++            self.send_header("X-Language-Fallback", str(resolved.fallback).lower())
++            self.send_header("X-Content-Type-Options", "nosniff")
++            self.end_headers()
++            self.wfile.write(content)
++
++    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
++    return server
+--- /dev/null
++++ b/tests/test_documents.py
+@@ -0,0 +1,295 @@
++from dataclasses import asdict
++from http.client import HTTPConnection
++import json
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++from threading import Thread
++import unittest
++from unittest.mock import patch
++from urllib.parse import urlsplit
++
++from platform_app.documents import (
++    DocumentNotFound, InvalidDocumentURL, create_document_server,
++    register_document, resolve_document, stable_url,
++)
++from platform_app.storage import DataError
++
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++class DocumentTests(unittest.TestCase):
++    def setUp(self):
++        temporary = tempfile.TemporaryDirectory()
++        self.addCleanup(temporary.cleanup)
++        self.root = Path(temporary.name)
++        self.data = self.root / "data"
++        self.storage = self.data / "documents"
++        self.storage.mkdir(parents=True)
++        self.registry = self.data / "documents.json"
++
++    def text_file(self, name, content="Synthetic equipment manual.\n"):
++        file = self.storage / name
++        file.parent.mkdir(parents=True, exist_ok=True)
++        file.write_text(content, encoding="utf-8")
++        return file
++
++    def register(self, version=1, language="en", sku="SYN-PS24", document_type="manual",
++                 file=None, port=8000):
++        if file is None:
++            file = self.text_file(f"{sku.replace('/', '-')}-{document_type}-{language}-{version}.txt")
++        return register_document(self.data, sku, document_type, language, version, file, port)
++
++    def cli(self, *args):
++        return subprocess.run(
++            [sys.executable, "-m", "platform_app", "--data-dir", str(self.data), "documents", *args],
++            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=15,
++        )
++
++    def start_server(self):
++        server = create_document_server(self.data, 0)
++        thread = Thread(target=server.serve_forever, daemon=True)
++        thread.start()
++
++        def stop():
++            server.shutdown()
++            server.server_close()
++            thread.join(timeout=5)
++            self.assertFalse(thread.is_alive(), "Loopback server did not stop")
++
++        self.addCleanup(stop)
++        return server
++
++    def http_get(self, url):
++        parsed = urlsplit(url)
++        self.assertEqual(parsed.hostname, "127.0.0.1")
++        connection = HTTPConnection(parsed.hostname, parsed.port, timeout=5)
++        try:
++            connection.request("GET", parsed.path)
++            response = connection.getresponse()
++            return response.status, dict(response.getheaders()), response.read()
++        finally:
++            connection.close()
++
++    def test_cli_register_resolve_and_reuse_exact_url_after_new_release(self):
++        first_file = self.text_file("en-v1.txt", "Synthetic first release.\n")
++        first = self.cli(
++            "register", "--sku", "SYN-PS24", "--type", "manual",
++            "--language", "en", "--version", "1", "--file", str(first_file),
++        )
++        self.assertEqual(first.returncode, 0, first.stderr)
++        url = json.loads(first.stdout)["url"]
++        resolved = self.cli("resolve", "--sku", "SYN-PS24", "--type", "manual", "--language", "en")
++        self.assertEqual(resolved.returncode, 0, resolved.stderr)
++        self.assertEqual(json.loads(resolved.stdout)["url"], url)
++        self.assertEqual(json.loads(resolved.stdout)["document"]["version"], 1)
++        next_file = self.text_file("en-v7.txt", "Synthetic seventh release.\n")
++        next_release = self.cli(
++            "register", "--sku", "SYN-PS24", "--type", "manual",
++            "--language", "EN", "--version", "7", "--file", str(next_file),
++        )
++        self.assertEqual(next_release.returncode, 0, next_release.stderr)
++        self.assertEqual(json.loads(next_release.stdout)["url"], url)
++        registry = self.registry.read_bytes()
++        latest = self.cli("resolve", url)
++        self.assertEqual(latest.returncode, 0, latest.stderr)
++        output = json.loads(latest.stdout)
++        self.assertEqual(output["url"], url)
++        self.assertEqual(output["document"]["version"], 7)
++        self.assertEqual(Path(output["file"]), next_file.resolve())
++        self.assertFalse(output["fallback"])
++        self.assertEqual(self.registry.read_bytes(), registry)
++
++    def test_requested_language_highest_version_is_scoped_to_sku_and_type(self):
++        self.register(20, "en")
++        for version in (3, 1, 2):
++            self.register(version, "de")
++        self.register(50, "de", sku="OTHER")
++        self.register(60, "de", document_type="quickstart")
++        url = stable_url("SYN-PS24", "manual", "DE")
++        resolved = resolve_document(self.data, url)
++        self.assertEqual(resolved.document.version, 3)
++        self.assertEqual(resolved.document.language, "de")
++        self.assertFalse(resolved.fallback)
++        self.assertEqual(resolved.url, url)
++
++    def test_english_fallback_is_explicit_and_never_uses_another_language(self):
++        self.register(1, "en")
++        self.register(4, "en")
++        self.register(10, "fr")
++        url = stable_url("SYN-PS24", "manual", "de")
++        resolved = self.cli("resolve", url)
++        self.assertEqual(resolved.returncode, 0, resolved.stderr)
++        output = json.loads(resolved.stdout)
++        self.assertEqual(output["url"], url)
++        self.assertTrue(output["fallback"])
++        self.assertEqual(output["requested_language"], "de")
++        self.assertEqual(output["document"]["language"], "en")
++        self.assertEqual(output["document"]["version"], 4)
++        self.register(1, "fr", document_type="french-only")
++        missing = self.cli("resolve", stable_url("SYN-PS24", "french-only", "de"))
++        self.assertEqual(missing.returncode, 4)
++        self.assertEqual(json.loads(missing.stderr)["code"], "document_not_found")
++        self.assertEqual(missing.stdout, "")
++        with self.assertRaises(DocumentNotFound):
++            resolve_document(self.data, stable_url("MISSING", "manual", "en"))
++
++    def test_invalid_versions_and_invalid_text_do_not_mutate_registry(self):
++        self.register()
++        original = self.registry.read_bytes()
++        file = self.text_file("candidate.txt")
++        for version in (0, -1, True, 1.5, "2", None):
++            with self.subTest(version=version):
++                with self.assertRaisesRegex(DataError, "positive integer"):
++                    self.register(version=version, file=file)
++                self.assertEqual(self.registry.read_bytes(), original)
++        file.write_bytes(b"\xff\xfe")
++        with self.assertRaises(UnicodeError):
++            self.register(version=2, file=file)
++        self.assertEqual(self.registry.read_bytes(), original)
++        invalid_cli = self.cli(
++            "register", "--sku", "SYN-PS24", "--type", "manual", "--language", "en",
++            "--version", "1.5", "--file", str(file),
++        )
++        self.assertEqual(invalid_cli.returncode, 2)
++        self.assertNotEqual(invalid_cli.stderr, "")
++
++    def test_missing_non_file_and_outside_storage_paths_are_rejected(self):
++        self.register()
++        original = self.registry.read_bytes()
++        outside = self.data / "outside.txt"
++        outside.write_text("Synthetic outside-storage text.\n", encoding="utf-8")
++        for file in (self.storage / "missing.txt", self.storage, outside,
++                     self.storage / ".." / "outside.txt"):
++            with self.subTest(file=file):
++                with self.assertRaises(DataError):
++                    self.register(version=2, file=file)
++                self.assertEqual(self.registry.read_bytes(), original)
++        self.assertEqual(outside.read_text(encoding="utf-8"), "Synthetic outside-storage text.\n")
++
++    def test_duplicate_versions_are_scoped_to_product_type_and_language(self):
++        self.register()
++        original = self.registry.read_bytes()
++        with self.assertRaisesRegex(DataError, "Duplicate"):
++            self.register(language=" EN ", file=self.text_file("different.txt"))
++        self.assertEqual(self.registry.read_bytes(), original)
++        self.register(language="de")
++        self.register(document_type="quickstart")
++        self.register(sku="OTHER")
++        self.assertEqual(len(json.loads(self.registry.read_text(encoding="utf-8"))), 4)
++
++    def test_escaped_identifiers_and_invalid_keys_urls_and_ports(self):
++        sku, document_type, language = "SYN/24 %", "service & setup", "de-CH"
++        _, url = self.register(sku=sku, document_type=document_type, language=language)
++        self.assertIn("SYN%2F24%20%25/service%20%26%20setup/de-ch", url)
++        resolved = resolve_document(self.data, url)
++        self.assertEqual(resolved.document.sku, sku)
++        self.assertEqual(resolved.document.document_type, document_type)
++        self.assertEqual(resolved.document.language, "de-ch")
++        for args in (("", "manual", "en"), ("..", "manual", "en"),
++                     ("SKU", ".", "en"), ("SKU\nx", "manual", "en"),
++                     ("SKU", "manual", "en_US"), ("SKU", "manual", "../en")):
++            with self.subTest(args=args):
++                with self.assertRaises(DataError):
++                    stable_url(*args)
++        for invalid in (
++            "https://documents.example.test/documents/SYN/manual/en",
++            "file:///C:/synthetic.txt", url + "?version=1", url + "#fragment",
++            "http://127.0.0.1:8000/not-documents/SYN/manual/en",
++            "http://127.0.0.1:bad/documents/SYN/manual/en",
++            "http://127.0.0.1:8000/documents/%FF/manual/en",
++        ):
++            with self.subTest(url=invalid):
++                with self.assertRaises(InvalidDocumentURL):
++                    resolve_document(self.data, invalid)
++        original = self.registry.read_bytes()
++        for port in (0, -1, 65536, True):
++            with self.subTest(port=port):
++                with self.assertRaisesRegex(DataError, "port"):
++                    self.register(2, file=self.text_file("port.txt"), port=port)
++                self.assertEqual(self.registry.read_bytes(), original)
++        mixed = self.cli("resolve", url, "--language", "en")
++        self.assertEqual(mixed.returncode, 2)
++        self.assertIn("not both", json.loads(mixed.stderr)["error"])
++
++    def test_missing_selected_release_and_corrupt_registry_fail_explicitly(self):
++        self.register(1)
++        latest_file = self.text_file("latest.txt")
++        latest, url = self.register(2, file=latest_file)
++        latest_file.unlink()
++        missing = self.cli("resolve", url)
++        self.assertEqual(missing.returncode, 4)
++        self.assertIn("file not found", json.loads(missing.stderr)["error"])
++        record = asdict(latest)
++        for text in ("{broken", "{}", "[null]", "[{}]", json.dumps([record, record]),
++                     json.dumps([{**record, "path": str(self.data / "outside.txt")}]),
++                     json.dumps([{**record, "path": str(Path("..") / "outside.txt")}]),
++                     json.dumps([{**record, "released": False}])):
++            with self.subTest(text=text):
++                self.registry.write_text(text, encoding="utf-8")
++                result = self.cli("resolve", url)
++                self.assertEqual(result.returncode, 2)
++                self.assertIn("error", json.loads(result.stderr))
++                self.assertEqual(result.stdout, "")
++                self.assertEqual(self.registry.read_text(encoding="utf-8"), text)
++
++    def test_failed_registry_replacement_keeps_previous_release(self):
++        _, url = self.register(1)
++        original = self.registry.read_bytes()
++        with patch("platform_app.storage.os.replace", side_effect=OSError("Registry write denied")):
++            with self.assertRaisesRegex(OSError, "Registry write denied"):
++                self.register(2)
++        self.assertEqual(self.registry.read_bytes(), original)
++        self.assertEqual(resolve_document(self.data, url).document.version, 1)
++        self.assertEqual(list(self.data.glob(".documents.json.*.tmp")), [])
++
++    def test_http_stable_url_serves_new_releases_and_explicit_fallback(self):
++        server = self.start_server()
++        self.assertEqual(server.server_address[0], "127.0.0.1")
++        url = stable_url("SYN-PS24", "manual", "de", server.server_port)
++        first = self.text_file("first.txt", "Synthetic English v1.\n")
++        self.register(1, file=first, port=server.server_port)
++        status, headers, content = self.http_get(url)
++        self.assertEqual(status, 200)
++        self.assertEqual(content, first.read_bytes())
++        self.assertEqual(headers["X-Language-Fallback"], "true")
++        self.assertEqual(headers["Content-Language"], "en")
++        self.assertEqual(headers["X-Requested-Language"], "de")
++        self.assertEqual(headers["X-Document-Version"], "1")
++        self.assertEqual(headers["Cache-Control"], "no-store")
++        next_file = self.text_file("next.txt", "Synthetic English v5.\n")
++        self.register(5, file=next_file, port=server.server_port)
++        status, headers, content = self.http_get(url)
++        self.assertEqual(status, 200)
++        self.assertEqual(content, next_file.read_bytes())
++        self.assertEqual(headers["X-Document-Version"], "5")
++        german = self.text_file("german.txt", "Synthetic German v1.\n")
++        self.register(1, "de", file=german, port=server.server_port)
++        status, headers, content = self.http_get(url)
++        self.assertEqual(status, 200)
++        self.assertEqual(content, german.read_bytes())
++        self.assertEqual(headers["X-Language-Fallback"], "false")
++        self.assertEqual(headers["Content-Language"], "de")
++        self.assertEqual(headers["X-Document-Version"], "1")
++
++    def test_http_not_found_invalid_url_and_corrupt_storage_are_errors(self):
++        server = self.start_server()
++        url = stable_url("SYN-PS24", "manual", "de", server.server_port)
++        status, headers, content = self.http_get(url)
++        self.assertEqual(status, 404)
++        self.assertEqual(headers["Cache-Control"], "no-store")
++        self.assertIn("error", json.loads(content))
++        invalid = f"http://127.0.0.1:{server.server_port}/outside"
++        status, _, content = self.http_get(invalid)
++        self.assertEqual(status, 400)
++        self.assertIn("error", json.loads(content))
++        self.registry.write_text("{broken", encoding="utf-8")
++        status, _, content = self.http_get(url)
++        self.assertEqual(status, 500)
++        self.assertIn("Invalid JSON", json.loads(content)["error"])
++
++
++if __name__ == "__main__":
++    unittest.main()

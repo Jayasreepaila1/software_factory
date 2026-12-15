@@ -1,0 +1,161 @@
+{
+  "run_id": "20261215T152636Z-c78c9b88",
+  "status": "passed",
+  "engine": "VS Code Copilot Agent",
+  "baseline_commit": "b11573f97354b5c943c6b0ea89e33b919a0b7ccc",
+  "started_at": "2026-12-15T15:26:36+00:00",
+  "finished_at": "2026-12-15T15:49:24+00:00",
+  "elapsed_seconds": 1368.095,
+  "result": {
+    "summary": "Delivered released UTF-8 document registration, canonical version-independent QR URLs, latest requested-language resolution, explicit English fallback/not-found behavior, and a loopback-only HTTP text service. Verification passed all 44 tests, including 11 new document regressions and all 33 baseline tests.",
+    "acceptance": {
+      "AC1": [
+        "tests.test_documents.DocumentTests.test_cli_register_resolve_and_reuse_exact_url_after_new_release",
+        "tests.test_documents.DocumentTests.test_invalid_versions_and_invalid_text_do_not_mutate_registry",
+        "tests.test_documents.DocumentTests.test_missing_non_file_and_outside_storage_paths_are_rejected",
+        "tests.test_documents.DocumentTests.test_duplicate_versions_are_scoped_to_product_type_and_language"
+      ],
+      "AC2": [
+        "tests.test_documents.DocumentTests.test_cli_register_resolve_and_reuse_exact_url_after_new_release",
+        "tests.test_documents.DocumentTests.test_requested_language_highest_version_is_scoped_to_sku_and_type",
+        "tests.test_documents.DocumentTests.test_http_stable_url_serves_new_releases_and_explicit_fallback"
+      ],
+      "AC3": [
+        "tests.test_documents.DocumentTests.test_english_fallback_is_explicit_and_never_uses_another_language",
+        "tests.test_documents.DocumentTests.test_http_stable_url_serves_new_releases_and_explicit_fallback",
+        "tests.test_documents.DocumentTests.test_http_not_found_invalid_url_and_corrupt_storage_are_errors"
+      ],
+      "AC4": [
+        "tests.test_documents.DocumentTests.test_cli_register_resolve_and_reuse_exact_url_after_new_release",
+        "tests.test_documents.DocumentTests.test_http_stable_url_serves_new_releases_and_explicit_fallback",
+        "tests.test_documents.DocumentTests.test_http_not_found_invalid_url_and_corrupt_storage_are_errors"
+      ],
+      "AC5": [
+        "tests.test_documents.DocumentTests.test_escaped_identifiers_and_invalid_keys_urls_and_ports",
+        "tests.test_documents.DocumentTests.test_missing_selected_release_and_corrupt_registry_fail_explicitly",
+        "tests.test_documents.DocumentTests.test_failed_registry_replacement_keeps_previous_release",
+        "tests.test_products.ProductTests.test_valid_csv_replaces_catalog_and_lists_via_cli",
+        "tests.test_quotes.QuoteTests.test_submit_inspect_and_list_persist_across_cli_processes",
+        "tests.test_quotes.QuoteTests.test_idempotent_retries_across_processes_compare_normalized_payload",
+        "tests.test_products.ProductTests.test_health_remains_local_only"
+      ]
+    },
+    "open_items": [],
+    "decisions": [
+      "Keep the released-only registry atomic and separate from the current product catalog so replacing products does not invalidate an existing QR identity.",
+      "Use canonical escaped SKU/type/requested-language URL components with no version or fallback-dependent redirect. Choose a language before taking its maximum version.",
+      "Require resolved paths to stay inside the local document storage root at registration and resolution; reject corrupt registry entries instead of silently ignoring them.",
+      "Offer an actual standard-library HTTP stand-in bound only to 127.0.0.1. Tests exercised the identical URL across English and requested-language releases using real loopback GETs, then shut down and joined the test servers.",
+      "Report fallback in resolver JSON and HTTP language/fallback/version headers. Disable HTTP caching for success and errors so later releases are not hidden by stale responses.",
+      "Use only synthetic text and local files. The resolver never fetches a supplied URL, and no external document service, deployment, or persistent background server was introduced.",
+      "Extract the existing nonempty-text guard into shared storage utilities without changing CRM behavior; all prior tests remain passing.",
+      "Pylance syntax validation and editor diagnostics reported no errors in all changed Python files."
+    ]
+  },
+  "reason": null,
+  "needed": null,
+  "changes": [
+    {
+      "path": "README.md",
+      "change": "modified",
+      "sha256": "7d73feb3783a67037dcb1a7f00e9c3ce61b3dac7f9be36a72b6caedfdc17ed87"
+    },
+    {
+      "path": "platform_app/__main__.py",
+      "change": "modified",
+      "sha256": "4b475c68eddd5a67bc099379786b2aeb4b7aa4fa504ec7e9f74bf81c8cd7b56e"
+    },
+    {
+      "path": "platform_app/documents.py",
+      "change": "added",
+      "sha256": "69b27a5b1fd8fe0597d38f7a18b6951eadd1266815ec8cd373271772f9693bb1"
+    },
+    {
+      "path": "platform_app/quotes.py",
+      "change": "modified",
+      "sha256": "1f19cfa51f1c45d269f6e62c19cdb6aa1012d5eaec4e1bf5c474bf3610c89123"
+    },
+    {
+      "path": "platform_app/storage.py",
+      "change": "modified",
+      "sha256": "966947ec21b732a0e52338de6946b57352ad08c6ecf82f3e62ac30442d3d5030"
+    },
+    {
+      "path": "tests/test_documents.py",
+      "change": "added",
+      "sha256": "6f6adbfbd2bbd66061cf2e90d8ee5998376a7386827a18adef1ae5238a55aec4"
+    }
+  ],
+  "verification": {
+    "success": true,
+    "test_count": 44,
+    "passed": [
+      "tests.test_documents.DocumentTests.test_cli_register_resolve_and_reuse_exact_url_after_new_release",
+      "tests.test_documents.DocumentTests.test_duplicate_versions_are_scoped_to_product_type_and_language",
+      "tests.test_documents.DocumentTests.test_english_fallback_is_explicit_and_never_uses_another_language",
+      "tests.test_documents.DocumentTests.test_escaped_identifiers_and_invalid_keys_urls_and_ports",
+      "tests.test_documents.DocumentTests.test_failed_registry_replacement_keeps_previous_release",
+      "tests.test_documents.DocumentTests.test_http_not_found_invalid_url_and_corrupt_storage_are_errors",
+      "tests.test_documents.DocumentTests.test_http_stable_url_serves_new_releases_and_explicit_fallback",
+      "tests.test_documents.DocumentTests.test_invalid_versions_and_invalid_text_do_not_mutate_registry",
+      "tests.test_documents.DocumentTests.test_missing_non_file_and_outside_storage_paths_are_rejected",
+      "tests.test_documents.DocumentTests.test_missing_selected_release_and_corrupt_registry_fail_explicitly",
+      "tests.test_documents.DocumentTests.test_requested_language_highest_version_is_scoped_to_sku_and_type",
+      "tests.test_factory.FactoryTests.test_application_ticket_cannot_change_factory_controls",
+      "tests.test_factory.FactoryTests.test_blocker_requires_reason_and_prerequisite",
+      "tests.test_factory.FactoryTests.test_dirty_repository_is_not_silently_committed",
+      "tests.test_factory.FactoryTests.test_duplicate_acceptance_ids_are_rejected",
+      "tests.test_factory.FactoryTests.test_failed_checks_cannot_be_reported_as_passed",
+      "tests.test_factory.FactoryTests.test_invalid_plan_json_has_a_visible_workflow_error",
+      "tests.test_factory.FactoryTests.test_missing_acceptance_test_cannot_pass",
+      "tests.test_factory.FactoryTests.test_no_new_regression_test_cannot_pass",
+      "tests.test_factory.FactoryTests.test_parallel_runs_and_finalized_rewrites_are_rejected",
+      "tests.test_factory.FactoryTests.test_pass_requires_executed_checks_and_records_new_files",
+      "tests.test_factory.FactoryTests.test_removed_baseline_test_cannot_pass",
+      "tests.test_factory.FactoryTests.test_run_path_cannot_escape_repository",
+      "tests.test_factory.FactoryTests.test_skipped_test_is_not_acceptance_evidence",
+      "tests.test_factory.FactoryTests.test_zero_discovered_tests_is_failure",
+      "tests.test_products.ProductTests.test_failed_atomic_replacement_preserves_catalog_and_cleans_temporary_file",
+      "tests.test_products.ProductTests.test_header_only_import_clears_catalog_and_missing_catalog_lists_empty",
+      "tests.test_products.ProductTests.test_health_remains_local_only",
+      "tests.test_products.ProductTests.test_invalid_headers_and_csv_structure_preserve_catalog",
+      "tests.test_products.ProductTests.test_missing_source_and_corrupt_catalog_are_visible_cli_errors",
+      "tests.test_products.ProductTests.test_multiline_csv_errors_use_physical_starting_lines",
+      "tests.test_products.ProductTests.test_nonfinite_nonpositive_and_nonnumeric_fields_are_rejected",
+      "tests.test_products.ProductTests.test_reports_all_bad_rows_and_reasons_without_replacing_catalog",
+      "tests.test_products.ProductTests.test_valid_csv_replaces_catalog_and_lists_via_cli",
+      "tests.test_quotes.QuoteTests.test_cli_rejects_missing_consent_non_test_contact_and_invalid_quantity",
+      "tests.test_quotes.QuoteTests.test_corrupt_crm_and_unknown_ids_are_visible_errors",
+      "tests.test_quotes.QuoteTests.test_failed_crm_replacement_does_not_consume_idempotency_key",
+      "tests.test_quotes.QuoteTests.test_idempotent_retries_across_processes_compare_normalized_payload",
+      "tests.test_quotes.QuoteTests.test_identical_retry_survives_catalog_removal_and_performs_no_write",
+      "tests.test_quotes.QuoteTests.test_invalid_intake_does_not_change_crm_or_catalog",
+      "tests.test_quotes.QuoteTests.test_no_key_creates_independent_requests_and_empty_keys_are_rejected",
+      "tests.test_quotes.QuoteTests.test_reusing_key_for_different_payload_reports_conflict",
+      "tests.test_quotes.QuoteTests.test_routes_dach_north_america_and_global_with_country_normalization",
+      "tests.test_quotes.QuoteTests.test_submit_inspect_and_list_persist_across_cli_processes"
+    ],
+    "failed": [],
+    "skipped": [],
+    "exit_code": 0,
+    "duration_seconds": 130.684,
+    "command": [
+      "C:\\Users\\KK6196\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.10_qbz5n2kfra8p0\\python.exe",
+      "C:\\Kevin_Kenneth\\software-factory\\factory.py",
+      "_tests",
+      "--root",
+      "C:\\Kevin_Kenneth\\software-factory",
+      "--output",
+      "C:\\Kevin_Kenneth\\software-factory\\runs\\20261215T152636Z-c78c9b88\\checks\\03-final.json"
+    ],
+    "source_unchanged_during_checks": true
+  },
+  "usage": {
+    "method": "Saved-text proxy: ceil(retained characters / 4), not provider metering",
+    "retained_characters": 97872,
+    "estimated_saved_text_tokens": 24468,
+    "billed_tokens": null,
+    "cost_usd": null,
+    "limitation": "Excludes unretained context, thinking, tool traffic, caching and retries; not a billing estimate"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "summary": "Register released local text documents and resolve version-independent loopback QR URLs with language-specific latest versions and explicit English fallback.",
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "description": "Register released positive-integer document versions for a SKU/type/language, persist their local paths, and reject missing/non-file/outside-storage paths and duplicate versions without mutating the registry."
+    },
+    {
+      "id": "AC2",
+      "description": "A stable URL identifies SKU, document type, and requested language, never a version; reusing that exact URL after later releases selects the highest version in the requested language without mixing products or document types."
+    },
+    {
+      "id": "AC3",
+      "description": "Only when the requested language has no released version, select the highest English version and explicitly report fallback; if both languages are absent, return a visible not-found result."
+    },
+    {
+      "id": "AC4",
+      "description": "Expose runnable register/resolve commands and a loopback-only HTTP stand-in so the generated URL actually serves the selected synthetic text document, with version/language/fallback metadata."
+    },
+    {
+      "id": "AC5",
+      "description": "Reject invalid keys/versions/URLs and corrupt registry data; recheck selected paths at resolution, do not silently serve an older version when the newest file disappears, and preserve atomic registry writes and existing product/CRM behavior."
+    }
+  ],
+  "assumptions": [
+    "The storage root is <data-dir>/documents; callers create synthetic UTF-8 text files there before registration. Registration references rather than copies or freezes the files.",
+    "Every registration is an explicit release. Draft/unreleased registration is unsupported, so the registry contains only released versions.",
+    "Version uniqueness is scoped to SKU, document type, and normalized language. Versions need not arrive in order.",
+    "Trim SKU/type and preserve their case. Language tags are lowercase two/three-letter codes with optional hyphenated ASCII subtags; English fallback means exactly en.",
+    "Standalone dot/dot-dot identifiers and control characters are rejected because browser path normalization would make them unsuitable stable URL components.",
+    "Document registration is independent of current catalog membership so replacing/retiring products does not invalidate existing QR URLs.",
+    "Canonical URLs use http://127.0.0.1:8000/documents/<encoded-sku>/<encoded-type>/<requested-language>. An optional fixed port is supported; keep the chosen port and data directory stable for printed QR codes.",
+    "The resolver accepts either a generated URL or SKU/type/language arguments. It parses local URLs without fetching any remote address.",
+    "A small standard-library loopback HTTP server makes the URL usable locally; no dashboard, external hosting, deployment, or persistent background service is needed.",
+    "Previously released files are expected to remain available and unchanged. Missing selected files fail explicitly instead of falling back to an older release. The single-writer local storage model is unchanged."
+  ],
+  "local_stand_ins": [
+    "An atomic documents.json registry plus synthetic files in the local documents directory replace the document service.",
+    "The optional HTTP stand-in binds only 127.0.0.1. Tests use an ephemeral loopback port and stop the server; no real datasheets or external service are contacted."
+  ]
+}

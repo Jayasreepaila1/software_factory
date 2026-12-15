@@ -1,0 +1,34 @@
+{
+  "success": true,
+  "test_count": 14,
+  "passed": [
+    "tests.test_factory.FactoryTests.test_application_ticket_cannot_change_factory_controls",
+    "tests.test_factory.FactoryTests.test_blocker_requires_reason_and_prerequisite",
+    "tests.test_factory.FactoryTests.test_dirty_repository_is_not_silently_committed",
+    "tests.test_factory.FactoryTests.test_duplicate_acceptance_ids_are_rejected",
+    "tests.test_factory.FactoryTests.test_failed_checks_cannot_be_reported_as_passed",
+    "tests.test_factory.FactoryTests.test_invalid_plan_json_has_a_visible_workflow_error",
+    "tests.test_factory.FactoryTests.test_missing_acceptance_test_cannot_pass",
+    "tests.test_factory.FactoryTests.test_no_new_regression_test_cannot_pass",
+    "tests.test_factory.FactoryTests.test_parallel_runs_and_finalized_rewrites_are_rejected",
+    "tests.test_factory.FactoryTests.test_pass_requires_executed_checks_and_records_new_files",
+    "tests.test_factory.FactoryTests.test_removed_baseline_test_cannot_pass",
+    "tests.test_factory.FactoryTests.test_run_path_cannot_escape_repository",
+    "tests.test_factory.FactoryTests.test_skipped_test_is_not_acceptance_evidence",
+    "tests.test_factory.FactoryTests.test_zero_discovered_tests_is_failure"
+  ],
+  "failed": [],
+  "skipped": [],
+  "exit_code": 0,
+  "duration_seconds": 99.852,
+  "command": [
+    "C:\\Users\\KK6196\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.10_qbz5n2kfra8p0\\python.exe",
+    "C:\\Kevin_Kenneth\\software-factory\\factory.py",
+    "_tests",
+    "--root",
+    "C:\\Kevin_Kenneth\\software-factory",
+    "--output",
+    "C:\\Kevin_Kenneth\\software-factory\\runs\\20261215T150025Z-071b863a\\checks\\01-baseline.json"
+  ],
+  "source_unchanged_during_checks": true
+}

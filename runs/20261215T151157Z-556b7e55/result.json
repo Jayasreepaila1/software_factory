@@ -1,0 +1,40 @@
+{
+  "summary": "Delivered synthetic quote submission, persisted request IDs and teams, list/inspect commands, strict intake validation, and durable payload-aware idempotency in a local fake CRM. Verification passed all 33 tests, including 10 new quote regressions and all 23 baseline tests.",
+  "acceptance": {
+    "AC1": [
+      "tests.test_quotes.QuoteTests.test_submit_inspect_and_list_persist_across_cli_processes",
+      "tests.test_quotes.QuoteTests.test_invalid_intake_does_not_change_crm_or_catalog",
+      "tests.test_quotes.QuoteTests.test_cli_rejects_missing_consent_non_test_contact_and_invalid_quantity"
+    ],
+    "AC2": [
+      "tests.test_quotes.QuoteTests.test_routes_dach_north_america_and_global_with_country_normalization"
+    ],
+    "AC3": [
+      "tests.test_quotes.QuoteTests.test_submit_inspect_and_list_persist_across_cli_processes",
+      "tests.test_quotes.QuoteTests.test_no_key_creates_independent_requests_and_empty_keys_are_rejected"
+    ],
+    "AC4": [
+      "tests.test_quotes.QuoteTests.test_idempotent_retries_across_processes_compare_normalized_payload",
+      "tests.test_quotes.QuoteTests.test_identical_retry_survives_catalog_removal_and_performs_no_write",
+      "tests.test_quotes.QuoteTests.test_reusing_key_for_different_payload_reports_conflict",
+      "tests.test_quotes.QuoteTests.test_no_key_creates_independent_requests_and_empty_keys_are_rejected"
+    ],
+    "AC5": [
+      "tests.test_quotes.QuoteTests.test_cli_rejects_missing_consent_non_test_contact_and_invalid_quantity",
+      "tests.test_quotes.QuoteTests.test_corrupt_crm_and_unknown_ids_are_visible_errors",
+      "tests.test_quotes.QuoteTests.test_failed_crm_replacement_does_not_consume_idempotency_key",
+      "tests.test_quotes.QuoteTests.test_invalid_intake_does_not_change_crm_or_catalog",
+      "tests.test_products.ProductTests.test_valid_csv_replaces_catalog_and_lists_via_cli",
+      "tests.test_products.ProductTests.test_health_remains_local_only"
+    ]
+  },
+  "open_items": [],
+  "decisions": [
+    "Reuse atomic local JSON storage and the existing product catalog; no mail, CRM client, network integration, credentials, or runtime dependency was introduced.",
+    "Use assigned ISO alpha-2 codes and a conventional ASCII .test-only email grammar to reject invalid or non-synthetic intake.",
+    "Store the canonical payload with the ID, routing team, and optional key in the same atomic record set so a failed replacement cannot consume a key.",
+    "Resolve identical persisted keys before checking the current catalog so a legitimate retry does not depend on later catalog edits.",
+    "Use CLI subprocesses to verify durable IDs, normalized retries, inspection, and explicit conflict exit code 3.",
+    "Pylance syntax validation and editor diagnostics reported no errors in all changed Python files."
+  ]
+}

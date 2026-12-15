@@ -1,0 +1,433 @@
+diff --git a/README.md b/README.md
+index 3c82c95..3daa109 100644
+--- a/README.md
++++ b/README.md
+@@ -27,6 +27,38 @@ python -m platform_app health
+ If your system calls Python `python3`, substitute that name in these examples.
+ On macOS/Linux use native path separators for the ticket file arguments.
+ 
++## Local application usage
++
++All commands below use synthetic data and local files only. Put the optional
++`--data-dir` before the command to select a different stand-in directory.
++The default is `local_data`, which is ignored by Git.
++
++### Product catalog (local-file PIM stand-in)
++
++Create and import a synthetic UTF-8 CSV, then list the persisted catalog:
++
++```powershell
++New-Item -ItemType Directory -Force local_data | Out-Null
++@'
++sku,name,voltage_v,power_w,lifecycle
++SYN-PS24,Synthetic 24V supply,24,120,active
++SYN-PS12,Synthetic 12V supply,12,60,new
++'@ | Set-Content -Encoding utf8 -Path local_data\products.csv
++python -m platform_app --data-dir local_data products import local_data\products.csv
++python -m platform_app --data-dir local_data products list
++```
++
++The five headers are required exactly once, in any order. UTF-8 BOMs are
++accepted. Field whitespace is trimmed; SKUs remain case-sensitive. SKU/name
++must be nonempty, voltage/power finite and positive, and lifecycle one of
++`new`, `active`, `end_of_life`. Every bad row is reported as JSON on stderr
++with its physical starting line and reasons, including all duplicate-SKU rows.
++Malformed CSV or any invalid row leaves `products.json` unchanged. Valid
++imports atomically replace it; a header-only CSV explicitly clears it.
++Listing a not-yet-created catalog returns an empty list; corrupt files are
++errors, not empty catalogs. Successful commands print JSON to stdout; errors
++return a nonzero exit code. This is not a connection to a real PIM.
++
+ ## Give the factory a ticket
+ 
+ In a new Copilot **Agent** chat, type `/factory` followed by the plain-text
+diff --git a/platform_app/__main__.py b/platform_app/__main__.py
+index d2dd6ba..55c90b4 100644
+--- a/platform_app/__main__.py
++++ b/platform_app/__main__.py
+@@ -1,16 +1,46 @@
+ """Runnable local reference platform."""
+ 
+ import argparse
++from dataclasses import asdict
+ import json
++from pathlib import Path
++import sys
+ 
++from platform_app.products import ImportValidationError, import_products, list_products
++from platform_app.storage import DataError
+ 
+-def main(argv=None):
++
++def main(argv: list[str] | None = None) -> int:
+     parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--data-dir", type=Path, default=Path("local_data"),
++                        help="Directory for local-only business stand-ins (default: local_data)")
+     commands = parser.add_subparsers(dest="command", required=True)
+     commands.add_parser("health", help="Check the local application")
++    products = commands.add_parser("products", help="Local-file PIM stand-in")
++    product_commands = products.add_subparsers(dest="action", required=True)
++    product_import = product_commands.add_parser("import", help="Validate CSV and replace the catalog")
++    product_import.add_argument("csv", type=Path)
++    product_commands.add_parser("list", help="List the local product catalog")
+     args = parser.parse_args(argv)
+-    if args.command == "health":
+-        print(json.dumps({"status": "ok", "integrations": "local-only"}))
++    try:
++        if args.command == "health":
++            output = {"status": "ok", "integrations": "local-only"}
++        else:
++            catalog = args.data_dir / "products.json"
++            if args.action == "import":
++                imported = import_products(args.csv, catalog)
++                output = {"integration": "local-file-pim", "imported": len(imported)}
++            else:
++                output = {"integration": "local-file-pim",
++                          "products": [asdict(product) for product in list_products(catalog)]}
++    except ImportValidationError as error:
++        print(json.dumps({"error": str(error), "rows": [asdict(row) for row in error.errors]}),
++              file=sys.stderr)
++        return 2
++    except (DataError, OSError, UnicodeError) as error:
++        print(json.dumps({"error": str(error)}), file=sys.stderr)
++        return 2
++    print(json.dumps(output, allow_nan=False))
+     return 0
+ 
+ 
+--- /dev/null
++++ b/platform_app/products.py
+@@ -0,0 +1,128 @@
++"""CSV product imports backed by a local-file PIM stand-in."""
++
++import csv
++from dataclasses import asdict, dataclass
++import math
++from pathlib import Path
++from typing import Mapping
++
++from platform_app.storage import DataError, load_json, save_json
++
++
++FIELDS = ("sku", "name", "voltage_v", "power_w", "lifecycle")
++LIFECYCLES = {"new", "active", "end_of_life"}
++
++
++@dataclass(frozen=True)
++class Product:
++    sku: str
++    name: str
++    voltage_v: float
++    power_w: float
++    lifecycle: str
++
++
++@dataclass(frozen=True)
++class RowError:
++    row: int
++    reasons: list[str]
++
++
++class ImportValidationError(DataError):
++    def __init__(self, errors: list[RowError]) -> None:
++        super().__init__("Product import rejected; catalog unchanged")
++        self.errors = errors
++
++
++def _validate_product(values: Mapping[str, object]) -> tuple[Product | None, list[str]]:
++    reasons = []
++    text = {}
++    for field in ("sku", "name", "lifecycle"):
++        value = values.get(field)
++        text[field] = value.strip() if isinstance(value, str) else ""
++    for field in ("sku", "name"):
++        if not text[field]:
++            reasons.append(f"{field} must be nonempty")
++    numbers = {}
++    for field in ("voltage_v", "power_w"):
++        value = values.get(field)
++        try:
++            number = float(value) if isinstance(value, (str, int, float)) and not isinstance(value, bool) else math.nan
++        except (ValueError, OverflowError):
++            number = math.nan
++        if not math.isfinite(number) or number <= 0:
++            reasons.append(f"{field} must be a finite positive number")
++        numbers[field] = number
++    if text["lifecycle"] not in LIFECYCLES:
++        reasons.append("lifecycle must be new, active or end_of_life")
++    if reasons:
++        return None, reasons
++    return Product(
++        text["sku"], text["name"], numbers["voltage_v"], numbers["power_w"], text["lifecycle"],
++    ), []
++
++
++def import_products(source: Path, catalog: Path) -> list[Product]:
++    products = []
++    errors: dict[int, list[str]] = {}
++    sku_rows: dict[str, list[int]] = {}
++    with source.open(encoding="utf-8-sig", newline="") as stream:
++        reader = csv.reader(stream, strict=True)
++        try:
++            header = next(reader, None)
++        except csv.Error as error:
++            raise ImportValidationError([RowError(1, [f"Invalid CSV: {error}"])]) from error
++        if header is None or len(header) != len(FIELDS) or set(header) != set(FIELDS):
++            raise ImportValidationError([RowError(1, [
++                "Headers must be exactly sku, name, voltage_v, power_w, lifecycle (in any order)",
++            ])])
++        while True:
++            row_number = reader.line_num + 1
++            try:
++                row = next(reader)
++            except StopIteration:
++                break
++            except csv.Error as error:
++                errors.setdefault(row_number, []).append(f"Invalid CSV: {error}")
++                break
++            values = dict(zip(header, row))
++            product, reasons = _validate_product(values)
++            if len(row) != len(FIELDS):
++                reasons.insert(0, f"Expected {len(FIELDS)} columns, got {len(row)}")
++            sku = values.get("sku", "").strip()
++            if sku:
++                sku_rows.setdefault(sku, []).append(row_number)
++            if reasons:
++                errors[row_number] = reasons
++            elif product is not None:
++                products.append(product)
++    for sku, rows in sku_rows.items():
++        if len(rows) > 1:
++            reason = f"Duplicate SKU {sku!r} in rows {', '.join(map(str, rows))}"
++            for row_number in rows:
++                errors.setdefault(row_number, []).append(reason)
++    if errors:
++        raise ImportValidationError([RowError(row, reasons) for row, reasons in sorted(errors.items())])
++    save_json(catalog, [asdict(product) for product in products])
++    return products
++
++
++def list_products(catalog: Path) -> list[Product]:
++    if not catalog.exists():
++        return []
++    value = load_json(catalog)
++    if not isinstance(value, list):
++        raise DataError(f"Catalog {catalog} must contain a JSON list")
++    products = []
++    skus = set()
++    for index, item in enumerate(value, start=1):
++        if not isinstance(item, dict):
++            raise DataError(f"Catalog item {index} must be an object")
++        product, reasons = _validate_product(item)
++        if product is None:
++            raise DataError(f"Invalid catalog item {index}: {'; '.join(reasons)}")
++        if product.sku in skus:
++            raise DataError(f"Duplicate SKU {product.sku!r} in catalog")
++        skus.add(product.sku)
++        products.append(product)
++    return products
+--- /dev/null
++++ b/platform_app/storage.py
+@@ -0,0 +1,34 @@
++"""Atomic JSON storage for local business-service stand-ins."""
++
++import json
++import os
++from pathlib import Path
++import tempfile
++
++
++class DataError(ValueError):
++    """Invalid input or invalid persisted application data."""
++
++
++def load_json(path: Path) -> object:
++    try:
++        return json.loads(path.read_text(encoding="utf-8"))
++    except json.JSONDecodeError as error:
++        raise DataError(f"Invalid JSON in {path}: {error.msg} at line {error.lineno}") from error
++
++
++def save_json(path: Path, value: object) -> None:
++    path.parent.mkdir(parents=True, exist_ok=True)
++    temporary = None
++    try:
++        with tempfile.NamedTemporaryFile(
++            mode="w", encoding="utf-8", newline="\n", dir=path.parent,
++            prefix=f".{path.name}.", suffix=".tmp", delete=False,
++        ) as stream:
++            temporary = Path(stream.name)
++            json.dump(value, stream, indent=2, ensure_ascii=True, allow_nan=False)
++            stream.write("\n")
++        os.replace(temporary, path)
++    finally:
++        if temporary is not None:
++            temporary.unlink(missing_ok=True)
+--- /dev/null
++++ b/tests/test_products.py
+@@ -0,0 +1,165 @@
++from dataclasses import asdict
++import json
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++from platform_app.products import ImportValidationError, import_products, list_products
++
++
++ROOT = Path(__file__).resolve().parents[1]
++HEADER = "sku,name,voltage_v,power_w,lifecycle\n"
++VALID = HEADER + "SYN-24,Synthetic supply,24,120,active\n"
++
++
++class ProductTests(unittest.TestCase):
++    def setUp(self):
++        temporary = tempfile.TemporaryDirectory()
++        self.addCleanup(temporary.cleanup)
++        self.root = Path(temporary.name)
++        self.source = self.root / "input.csv"
++        self.data = self.root / "data"
++        self.catalog = self.data / "products.json"
++
++    def source_file(self, text):
++        self.source.write_text(text, encoding="utf-8")
++        return self.source
++
++    def cli(self, *args):
++        return subprocess.run(
++            [sys.executable, "-m", "platform_app", "--data-dir", str(self.data), *args],
++            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=15,
++        )
++
++    def seed(self):
++        import_products(self.source_file(VALID), self.catalog)
++        return self.catalog.read_bytes()
++
++    def test_valid_csv_replaces_catalog_and_lists_via_cli(self):
++        self.seed()
++        self.source_file(
++            "\ufeffname,lifecycle,power_w,sku,voltage_v\n"
++            '"Synthetic, new supply",new,60, SYN-12 ,12\n'
++            "Synthetic active supply,active,1.2e2,SYN-48,48\n"
++            "Synthetic retired supply,end_of_life,240,SYN-24B,24\n"
++        )
++        imported = self.cli("products", "import", str(self.source))
++        self.assertEqual(imported.returncode, 0, imported.stderr)
++        self.assertEqual(json.loads(imported.stdout)["imported"], 3)
++        listed = self.cli("products", "list")
++        self.assertEqual(listed.returncode, 0, listed.stderr)
++        products = json.loads(listed.stdout)["products"]
++        self.assertEqual([item["sku"] for item in products], ["SYN-12", "SYN-48", "SYN-24B"])
++        self.assertEqual(products[0], {
++            "sku": "SYN-12", "name": "Synthetic, new supply", "voltage_v": 12.0,
++            "power_w": 60.0, "lifecycle": "new",
++        })
++        self.assertEqual([item["lifecycle"] for item in products],
++                         ["new", "active", "end_of_life"])
++        self.assertEqual(products[1]["power_w"], 120.0)
++        self.assertEqual([asdict(item) for item in list_products(self.catalog)], products)
++
++    def test_reports_all_bad_rows_and_reasons_without_replacing_catalog(self):
++        original = self.seed()
++        self.source_file(
++            HEADER
++            + ", ,0,nan,retired\n"
++            + "DUP,One,24,48,active\n"
++            + " DUP ,Two,inf,-1,new\n"
++            + "BROKEN,Thing,nope,wat,active\n\n"
++        )
++        result = self.cli("products", "import", str(self.source))
++        self.assertEqual(result.returncode, 2)
++        errors = {item["row"]: item["reasons"] for item in json.loads(result.stderr)["rows"]}
++        self.assertEqual(set(errors), {2, 3, 4, 5, 6})
++        self.assertEqual(len(errors[2]), 5)
++        self.assertIn("Duplicate SKU", errors[3][0])
++        self.assertEqual(len(errors[4]), 3)
++        self.assertEqual(len(errors[5]), 2)
++        self.assertIn("Expected 5 columns", errors[6][0])
++        self.assertEqual(self.catalog.read_bytes(), original)
++
++    def test_nonfinite_nonpositive_and_nonnumeric_fields_are_rejected(self):
++        for value in ("", "0", "-1", "nan", "NaN", "inf", "-inf", "1e999", "invalid"):
++            with self.subTest(value=value):
++                self.source_file(HEADER + f"SYN,Bad supply,{value},{value},active\n")
++                with self.assertRaises(ImportValidationError) as caught:
++                    import_products(self.source, self.catalog)
++                self.assertEqual(caught.exception.errors[0].row, 2)
++                self.assertEqual(caught.exception.errors[0].reasons, [
++                    "voltage_v must be a finite positive number",
++                    "power_w must be a finite positive number",
++                ])
++                self.assertFalse(self.catalog.exists())
++
++    def test_invalid_headers_and_csv_structure_preserve_catalog(self):
++        original = self.seed()
++        cases = [
++            ("", 1),
++            ("sku,name,voltage_v,power_w\n", 1),
++            ("sku,name,voltage_v,power_w,sku\n", 1),
++            (HEADER.rstrip() + ",extra\n", 1),
++            (HEADER + "SYN,Supply,24\n", 2),
++            (HEADER + "SYN,Supply,24,120,active,extra\n", 2),
++            (HEADER + 'SYN,"Unclosed,24,120,active\n', 2),
++            (HEADER + 'SYN,"Supply"x,24,120,active\n', 2),
++        ]
++        for text, row in cases:
++            with self.subTest(text=text):
++                with self.assertRaises(ImportValidationError) as caught:
++                    import_products(self.source_file(text), self.catalog)
++                self.assertEqual(caught.exception.errors[0].row, row)
++                self.assertEqual(self.catalog.read_bytes(), original)
++
++    def test_multiline_csv_errors_use_physical_starting_lines(self):
++        self.source_file(
++            HEADER + 'ONE,"Synthetic\nsupply",24,0,new\nTWO,Other,0,120,active\n'
++        )
++        with self.assertRaises(ImportValidationError) as caught:
++            import_products(self.source, self.catalog)
++        self.assertEqual([error.row for error in caught.exception.errors], [2, 4])
++        self.assertFalse(self.catalog.exists())
++
++    def test_failed_atomic_replacement_preserves_catalog_and_cleans_temporary_file(self):
++        original = self.seed()
++        self.source_file(HEADER + "OTHER,Other supply,12,60,new\n")
++        with patch("platform_app.storage.os.replace", side_effect=OSError("Replacement denied")):
++            with self.assertRaisesRegex(OSError, "Replacement denied"):
++                import_products(self.source, self.catalog)
++        self.assertEqual(self.catalog.read_bytes(), original)
++        self.assertEqual(list(self.data.iterdir()), [self.catalog])
++
++    def test_header_only_import_clears_catalog_and_missing_catalog_lists_empty(self):
++        listed = self.cli("products", "list")
++        self.assertEqual(listed.returncode, 0, listed.stderr)
++        self.assertEqual(json.loads(listed.stdout)["products"], [])
++        self.seed()
++        self.assertEqual(import_products(self.source_file(HEADER), self.catalog), [])
++        self.assertEqual(list_products(self.catalog), [])
++        self.assertEqual(json.loads(self.catalog.read_text(encoding="utf-8")), [])
++
++    def test_missing_source_and_corrupt_catalog_are_visible_cli_errors(self):
++        missing = self.cli("products", "import", str(self.source))
++        self.assertEqual(missing.returncode, 2)
++        self.assertIn("error", json.loads(missing.stderr))
++        self.assertFalse(self.catalog.exists())
++        self.data.mkdir()
++        for text in ("{broken", "{}", "[null]", '[{"sku": "SYN"}]'):
++            with self.subTest(text=text):
++                self.catalog.write_text(text, encoding="utf-8")
++                listed = self.cli("products", "list")
++                self.assertEqual(listed.returncode, 2)
++                self.assertIn("error", json.loads(listed.stderr))
++                self.assertEqual(listed.stdout, "")
++
++    def test_health_remains_local_only(self):
++        result = self.cli("health")
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual(json.loads(result.stdout), {"status": "ok", "integrations": "local-only"})
++
++
++if __name__ == "__main__":
++    unittest.main()

@@ -1,0 +1,31 @@
+{
+  "summary": "Import and list synthetic industrial power-supply products using an atomic local-file PIM stand-in.",
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "description": "A valid CSV imports every required product field, supports all three lifecycles, replaces the previous catalog, and persists products for a subsequent list command."
+    },
+    {
+      "id": "AC2",
+      "description": "Report every invalid product row with its physical starting line and all reasons, including blank SKU/name, nonnumeric/nonfinite/nonpositive voltage or power, invalid lifecycle, and duplicate SKUs."
+    },
+    {
+      "id": "AC3",
+      "description": "Reject missing/duplicate/unexpected headers, wrong column counts, and malformed CSV; any validation or replacement failure leaves the existing catalog unchanged."
+    },
+    {
+      "id": "AC4",
+      "description": "Expose runnable local import/list commands with JSON output and nonzero visible errors for rejected inputs or unreadable/corrupt files, while preserving health."
+    }
+  ],
+  "assumptions": [
+    "CSV is UTF-8, optionally with a BOM. Headers must be exactly sku, name, voltage_v, power_w, lifecycle in any order.",
+    "Trim surrounding field whitespace. SKUs are case-sensitive after trimming. Row numbers are physical starting lines, with the header at line 1.",
+    "A header-only CSV explicitly clears the catalog; blank data rows are invalid. An absent catalog lists as empty, but a corrupt catalog is an error.",
+    "A syntactically malformed CSV is rejected with all errors found before parsing became impossible; no catalog write occurs.",
+    "JSON files under the selected local data directory are single-user stand-ins; concurrent writers are outside this ticket's scope."
+  ],
+  "local_stand_ins": [
+    "A JSON catalog in local_data (or --data-dir) replaces the PIM. All examples and tests use synthetic products, and no network/business integration is used."
+  ]
+}

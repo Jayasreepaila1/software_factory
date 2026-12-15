@@ -1,0 +1,10 @@
+Area: Leads & CRM
+Sales needs a local quote-request intake. Accept company, a synthetic contact
+email, country, product SKU, quantity and explicit consent. Reject missing
+consent, invalid quantities and unknown product SKUs. Route DE/AT/CH to DACH,
+US/CA to North America, and all other valid two-letter country codes to Global.
+Store the request in a local fake CRM with an ID and its routing team.
+Support an idempotency key so retrying the same request does not create a
+duplicate; reusing the key with a different payload must report a conflict.
+Provide commands to submit and inspect requests. Only use .test email
+addresses. Do not send email or contact a CRM.

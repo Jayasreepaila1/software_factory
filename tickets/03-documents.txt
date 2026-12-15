@@ -1,0 +1,11 @@
+Area: Documents
+Customers print QR codes on equipment. They need a stable local document URL
+for a product SKU, document type and requested language.
+Support registering released document versions with a local file path.
+Resolve the same stable URL to the highest released positive integer version
+in the requested language. If that language has none, fall back to English
+and say explicitly that fallback occurred. If neither exists, report not found.
+Reject missing files, duplicate versions and paths outside the local document
+storage directory. Existing QR URLs must not change when a new version appears.
+Use synthetic text documents; no real datasheets or external document service.
+Provide commands to register and resolve a document.

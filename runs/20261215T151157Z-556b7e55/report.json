@@ -1,0 +1,134 @@
+{
+  "run_id": "20261215T151157Z-556b7e55",
+  "status": "passed",
+  "engine": "VS Code Copilot Agent",
+  "baseline_commit": "beda950b9bfaf8c31e72c22626fcbcd18659a1f7",
+  "started_at": "2026-12-15T15:11:58+00:00",
+  "finished_at": "2026-12-15T15:24:23+00:00",
+  "elapsed_seconds": 745.415,
+  "result": {
+    "summary": "Delivered synthetic quote submission, persisted request IDs and teams, list/inspect commands, strict intake validation, and durable payload-aware idempotency in a local fake CRM. Verification passed all 33 tests, including 10 new quote regressions and all 23 baseline tests.",
+    "acceptance": {
+      "AC1": [
+        "tests.test_quotes.QuoteTests.test_submit_inspect_and_list_persist_across_cli_processes",
+        "tests.test_quotes.QuoteTests.test_invalid_intake_does_not_change_crm_or_catalog",
+        "tests.test_quotes.QuoteTests.test_cli_rejects_missing_consent_non_test_contact_and_invalid_quantity"
+      ],
+      "AC2": [
+        "tests.test_quotes.QuoteTests.test_routes_dach_north_america_and_global_with_country_normalization"
+      ],
+      "AC3": [
+        "tests.test_quotes.QuoteTests.test_submit_inspect_and_list_persist_across_cli_processes",
+        "tests.test_quotes.QuoteTests.test_no_key_creates_independent_requests_and_empty_keys_are_rejected"
+      ],
+      "AC4": [
+        "tests.test_quotes.QuoteTests.test_idempotent_retries_across_processes_compare_normalized_payload",
+        "tests.test_quotes.QuoteTests.test_identical_retry_survives_catalog_removal_and_performs_no_write",
+        "tests.test_quotes.QuoteTests.test_reusing_key_for_different_payload_reports_conflict",
+        "tests.test_quotes.QuoteTests.test_no_key_creates_independent_requests_and_empty_keys_are_rejected"
+      ],
+      "AC5": [
+        "tests.test_quotes.QuoteTests.test_cli_rejects_missing_consent_non_test_contact_and_invalid_quantity",
+        "tests.test_quotes.QuoteTests.test_corrupt_crm_and_unknown_ids_are_visible_errors",
+        "tests.test_quotes.QuoteTests.test_failed_crm_replacement_does_not_consume_idempotency_key",
+        "tests.test_quotes.QuoteTests.test_invalid_intake_does_not_change_crm_or_catalog",
+        "tests.test_products.ProductTests.test_valid_csv_replaces_catalog_and_lists_via_cli",
+        "tests.test_products.ProductTests.test_health_remains_local_only"
+      ]
+    },
+    "open_items": [],
+    "decisions": [
+      "Reuse atomic local JSON storage and the existing product catalog; no mail, CRM client, network integration, credentials, or runtime dependency was introduced.",
+      "Use assigned ISO alpha-2 codes and a conventional ASCII .test-only email grammar to reject invalid or non-synthetic intake.",
+      "Store the canonical payload with the ID, routing team, and optional key in the same atomic record set so a failed replacement cannot consume a key.",
+      "Resolve identical persisted keys before checking the current catalog so a legitimate retry does not depend on later catalog edits.",
+      "Use CLI subprocesses to verify durable IDs, normalized retries, inspection, and explicit conflict exit code 3.",
+      "Pylance syntax validation and editor diagnostics reported no errors in all changed Python files."
+    ]
+  },
+  "reason": null,
+  "needed": null,
+  "changes": [
+    {
+      "path": "README.md",
+      "change": "modified",
+      "sha256": "2f107acc8b81e2d05dae359eb4853d144f79fcefe857c03c3788d29fbeced9ed"
+    },
+    {
+      "path": "platform_app/__main__.py",
+      "change": "modified",
+      "sha256": "ec3d53d60e44007724c7683853afa7315eebda33d71498e5e0a2a360e6d6eecb"
+    },
+    {
+      "path": "platform_app/quotes.py",
+      "change": "added",
+      "sha256": "0978d313f5a6b936e7a2efccc7a39056eef08334906ffea5a7bd96c2f608caf3"
+    },
+    {
+      "path": "tests/test_quotes.py",
+      "change": "added",
+      "sha256": "1002273c1e4cf5183c353713a9caeda4aed758773d206545250e4fc1975dd1b6"
+    }
+  ],
+  "verification": {
+    "success": true,
+    "test_count": 33,
+    "passed": [
+      "tests.test_factory.FactoryTests.test_application_ticket_cannot_change_factory_controls",
+      "tests.test_factory.FactoryTests.test_blocker_requires_reason_and_prerequisite",
+      "tests.test_factory.FactoryTests.test_dirty_repository_is_not_silently_committed",
+      "tests.test_factory.FactoryTests.test_duplicate_acceptance_ids_are_rejected",
+      "tests.test_factory.FactoryTests.test_failed_checks_cannot_be_reported_as_passed",
+      "tests.test_factory.FactoryTests.test_invalid_plan_json_has_a_visible_workflow_error",
+      "tests.test_factory.FactoryTests.test_missing_acceptance_test_cannot_pass",
+      "tests.test_factory.FactoryTests.test_no_new_regression_test_cannot_pass",
+      "tests.test_factory.FactoryTests.test_parallel_runs_and_finalized_rewrites_are_rejected",
+      "tests.test_factory.FactoryTests.test_pass_requires_executed_checks_and_records_new_files",
+      "tests.test_factory.FactoryTests.test_removed_baseline_test_cannot_pass",
+      "tests.test_factory.FactoryTests.test_run_path_cannot_escape_repository",
+      "tests.test_factory.FactoryTests.test_skipped_test_is_not_acceptance_evidence",
+      "tests.test_factory.FactoryTests.test_zero_discovered_tests_is_failure",
+      "tests.test_products.ProductTests.test_failed_atomic_replacement_preserves_catalog_and_cleans_temporary_file",
+      "tests.test_products.ProductTests.test_header_only_import_clears_catalog_and_missing_catalog_lists_empty",
+      "tests.test_products.ProductTests.test_health_remains_local_only",
+      "tests.test_products.ProductTests.test_invalid_headers_and_csv_structure_preserve_catalog",
+      "tests.test_products.ProductTests.test_missing_source_and_corrupt_catalog_are_visible_cli_errors",
+      "tests.test_products.ProductTests.test_multiline_csv_errors_use_physical_starting_lines",
+      "tests.test_products.ProductTests.test_nonfinite_nonpositive_and_nonnumeric_fields_are_rejected",
+      "tests.test_products.ProductTests.test_reports_all_bad_rows_and_reasons_without_replacing_catalog",
+      "tests.test_products.ProductTests.test_valid_csv_replaces_catalog_and_lists_via_cli",
+      "tests.test_quotes.QuoteTests.test_cli_rejects_missing_consent_non_test_contact_and_invalid_quantity",
+      "tests.test_quotes.QuoteTests.test_corrupt_crm_and_unknown_ids_are_visible_errors",
+      "tests.test_quotes.QuoteTests.test_failed_crm_replacement_does_not_consume_idempotency_key",
+      "tests.test_quotes.QuoteTests.test_idempotent_retries_across_processes_compare_normalized_payload",
+      "tests.test_quotes.QuoteTests.test_identical_retry_survives_catalog_removal_and_performs_no_write",
+      "tests.test_quotes.QuoteTests.test_invalid_intake_does_not_change_crm_or_catalog",
+      "tests.test_quotes.QuoteTests.test_no_key_creates_independent_requests_and_empty_keys_are_rejected",
+      "tests.test_quotes.QuoteTests.test_reusing_key_for_different_payload_reports_conflict",
+      "tests.test_quotes.QuoteTests.test_routes_dach_north_america_and_global_with_country_normalization",
+      "tests.test_quotes.QuoteTests.test_submit_inspect_and_list_persist_across_cli_processes"
+    ],
+    "failed": [],
+    "skipped": [],
+    "exit_code": 0,
+    "duration_seconds": 117.949,
+    "command": [
+      "C:\\Users\\KK6196\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.10_qbz5n2kfra8p0\\python.exe",
+      "C:\\Kevin_Kenneth\\software-factory\\factory.py",
+      "_tests",
+      "--root",
+      "C:\\Kevin_Kenneth\\software-factory",
+      "--output",
+      "C:\\Kevin_Kenneth\\software-factory\\runs\\20261215T151157Z-556b7e55\\checks\\03-final.json"
+    ],
+    "source_unchanged_during_checks": true
+  },
+  "usage": {
+    "method": "Saved-text proxy: ceil(retained characters / 4), not provider metering",
+    "retained_characters": 76945,
+    "estimated_saved_text_tokens": 19237,
+    "billed_tokens": null,
+    "cost_usd": null,
+    "limitation": "Excludes unretained context, thinking, tool traffic, caching and retries; not a billing estimate"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "summary": "Add validated synthetic quote-request intake, country-team routing, durable inspection, and payload-aware idempotency using a local fake CRM.",
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "description": "Accept company, syntactically valid .test contact email, country, known product SKU, positive integer quantity, and explicit boolean consent; reject missing/invalid values without changing the CRM or catalog."
+    },
+    {
+      "id": "AC2",
+      "description": "Route DE/AT/CH to DACH, US/CA to North America, and every other accepted two-letter country code to Global, normalizing input country case."
+    },
+    {
+      "id": "AC3",
+      "description": "Persist each accepted request with a unique ID, routing team, and normalized payload; expose submit, list, and inspect commands that work across processes."
+    },
+    {
+      "id": "AC4",
+      "description": "An optional nonempty idempotency key returns the existing ID for an identical normalized payload without another write, but a different payload yields an explicit conflict and no mutation."
+    },
+    {
+      "id": "AC5",
+      "description": "Keep all behavior local, restrict accepted contacts to .test, surface missing IDs and corrupt storage as nonzero errors, preserve prior product behavior, and recover cleanly from failed CRM replacement."
+    }
+  ],
+  "assumptions": [
+    "Country validity means an assigned ISO 3166-1 alpha-2 code, case-insensitive; no external country lookup is performed.",
+    "Trim company/email/SKU/key whitespace, lowercase synthetic contact emails, and uppercase country codes before idempotency comparison. Product SKU case remains significant.",
+    "Contact syntax supports conventional ASCII dot-atom local parts and DNS labels ending in .test; display names and quoted local parts are not supported.",
+    "A quantity is a positive integer, never a float, string, or boolean at the application intake boundary. The CLI parses its integer argument.",
+    "Consent is accepted only as the boolean true (--consent on the CLI). Known products of any lifecycle are eligible because no lifecycle restriction was requested.",
+    "Requests without a key are independent submissions. Keys are local to the selected fake CRM and case-sensitive.",
+    "A retry of an already accepted payload remains idempotent even if the product catalog later changes. Single-user file storage remains the local concurrency model."
+  ],
+  "local_stand_ins": [
+    "Atomic quotes.json in the selected local data directory replaces the CRM. Routing is recorded only; no mail, CRM connection, credentials, or external business writes exist.",
+    "The catalog delivered in ticket 01 is the local product reference; tests and README examples use synthetic companies, products, and reserved .test contacts."
+  ]
+}

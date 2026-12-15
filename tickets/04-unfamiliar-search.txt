@@ -1,0 +1,6 @@
+Area: Search & AI assistant
+Add a local product search command over the imported catalog. Match SKU and
+name case-insensitively and allow optional minimum power and voltage filters.
+Reject invalid or nonfinite filter values. Return deterministic SKU ordering.
+This ticket does not need an LLM answer or a real search service. Preserve the
+existing catalog, quote-request and document behavior.
