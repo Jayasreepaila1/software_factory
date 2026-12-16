@@ -1,7 +1,3 @@
-Software Factory: AI-Assisted Software Development and Automated Testing
-
-Candidate: Paila Jayasree
-Project Repository: GitHub: Software Factory
 
 1. Project Objective
 
