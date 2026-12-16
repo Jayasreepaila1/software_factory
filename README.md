@@ -393,4 +393,4 @@ documents). Argument syntax errors print standard command help diagnostics.
 There is no public hosting, web dashboard, real business-system integration,
 deployment, outgoing email or payment processing. Repository instructions are
 not a security sandbox; use your normal local workspace and approval safeguards.
->>>>>>> 7cda07b (Initial Commit)
+
