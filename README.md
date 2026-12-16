@@ -24,7 +24,7 @@ addresses. No mail is sent and no real PIM, CRM, ERP or payment service is conta
 
 The first three features work **without Copilot or a running server**. Only
 opening document URLs in a browser needs the optional document HTTP server.
-7cda07b (Initial Commit)
+
 
 The objective of this project is to build an AI-assisted software development workflow that converts plain-text business requirements into implemented, tested, and documented application features.
 
