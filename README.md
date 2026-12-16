@@ -1,7 +1,7 @@
 
 
 1. Project Objective
-=======
+
 # Software Factory
 
 Software Factory is a local Python application with an AI-assisted workflow for
